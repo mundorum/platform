@@ -163,7 +163,7 @@ The `Player` tab in the editor lets you step through a narrative as a reader wou
 
 The same Player also runs on its own, without the editor: see [Standalone player](#standalone-player).
 
-The full-screen button, at the right of the Player's toolbar, puts the Player alone on the whole screen; `Esc` or the same button leaves it. Browsers that can't show a page element in full screen (Safari on iPhone) don't show the button.
+The full-screen button, at the right of the Player's toolbar, puts the Player alone on the whole screen and shows only the scene: no toolbar (Restart, Graphic/Text, full screen) and no scene heading. A graphic scene fills the screen without margins, keeping its proportion (black bands fill the rest), but grows no larger than its background image's own resolution, so the background is never enlarged past its pixels; with no background, it grows no larger than the scenario's design. The Player's own buttons (continue, back, choices), shown when the design has no control of its own for them, float over the bottom of the scene. `Esc` leaves full screen, and so does a small button in the top-right corner that appears while the pointer moves or the screen is tapped. Browsers that can't show a page element in full screen (Safari on iPhone) don't show the full-screen button.
 
 ### Start and End scenes
 

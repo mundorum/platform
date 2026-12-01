@@ -303,8 +303,60 @@ html, body { height: 100%; font-family: var(--font-ui); background: var(--c-bg);
 .player-mode-toggle button:disabled { opacity: 0.45; cursor: not-allowed; }
 .player-stage-wrap { margin: 0 auto 1em; }
 .player-stage { display: block; width: 100%; height: auto; max-height: 72vh; margin: 0 auto; }
-/* full screen: the stage takes most of the height */
-.gno-player.fullscreen .player-stage { max-height: 84vh; }
+/* full screen: only the scene. With a stage, it is centered on black and
+   sized in JS (stageWrapStyle); the Player's own buttons float over it. */
+.gno-player.fullscreen { position: relative; }
+.gno-player.fs-stage { background: #000; }
+.gno-player.fs-stage .player-scroll { padding: 0; overflow: hidden; }
+.gno-player.fs-stage .player-content {
+  max-width: none;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.gno-player.fs-stage .player-stage-wrap { flex: none; margin: 0; }
+.gno-player.fs-stage .player-stage { width: 100%; height: 100%; max-height: none; }
+.gno-player.fs-stage .player-below {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  width: min(460px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.gno-player.fs-stage .player-below > * { margin: 0; }
+.gno-player.fs-stage .player-end-panel {
+  padding: 12px 20px;
+  border-radius: 8px;
+  background: var(--c-surface);
+  box-shadow: 0 4px 18px var(--c-shadow);
+}
+.player-fs-exit {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 10;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 0.5px solid var(--c-border-strong);
+  background: var(--c-surface);
+  color: var(--c-muted);
+  font-size: 17px;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+.player-fs-exit.shown { opacity: 0.9; pointer-events: auto; }
+.player-fs-exit:hover { opacity: 1; color: var(--c-accent); }
 .player-stage .stage-click { cursor: pointer; }
 .player-stage .stage-click:not(.stage-entity):hover { opacity: 0.85; }
 /* an entity carrying a divert or options: a soft accent contour that

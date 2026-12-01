@@ -13,14 +13,19 @@
 const { ref, computed, watch, onMounted, onBeforeUnmount } = Vue;
 
 const TEMPLATE = `
-<div class="gno-player" ref="root" :class="{resizing, fullscreen: isFullscreen}">
+<div
+  class="gno-player" ref="root"
+  :class="{resizing, fullscreen: isFullscreen, 'fs-stage': isFullscreen && !!playerStage}"
+  @pointermove="pokeFsExit" @pointerdown="pokeFsExit"
+>
   <div class="player-scroll">
     <div class="player-content" :class="{graphic: playerUseGraphic}">
       <div v-if="!playerCurrentScene" class="player-empty">
         No scenes to play yet.
       </div>
       <template v-else>
-        <div class="player-toolbar">
+        <!-- full screen shows only the scene: no toolbar, warning or scene heading -->
+        <div class="player-toolbar" v-if="!isFullscreen">
         <button class="player-tool-btn" title="Restart the narrative from its start scene" @click="playerRestart">
           <i class="ti ti-refresh"></i> Restart
         </button>
@@ -44,10 +49,10 @@ const TEMPLATE = `
         ><i class="ti" :class="isFullscreen ? 'ti-minimize' : 'ti-maximize'"></i></button>
         </div>
         </div>
-        <div class="player-warning" v-if="!hasExplicitStart">
+        <div class="player-warning" v-if="!hasExplicitStart && !isFullscreen">
           No scene marked <code>(*)</code> was found — beginning at the first scene instead.
         </div>
-        <div class="scene-heading-block">
+        <div class="scene-heading-block" v-if="!isFullscreen">
           <span class="scene-label">
             Scene
             <span class="scene-marker-badge" v-if="playerBaseScene.marker">{{ playerBaseScene.marker }}</span>
@@ -57,7 +62,7 @@ const TEMPLATE = `
           <span class="scene-subscene" v-if="playerInSubscene"><i class="ti ti-picture-in-picture"></i> {{ playerCurrentScene.title }}</span>
         </div>
 
-        <div v-if="playerStage" class="player-stage-wrap" :style="{maxWidth: playerStage.width + 'px'}">
+        <div v-if="playerStage" class="player-stage-wrap" :style="stageWrapStyle">
           <svg
             class="player-stage"
             xmlns="http://www.w3.org/2000/svg"
@@ -110,6 +115,8 @@ const TEMPLATE = `
           </div>
         </template>
 
+        <!-- the Player's own buttons, for what the design has no control for (over the stage in full screen) -->
+        <div class="player-below">
         <div class="player-controls">
           <button
             v-if="playerShowBackButton"
@@ -197,9 +204,18 @@ const TEMPLATE = `
             </div>
           </div>
         </div>
+        </div>
       </template>
     </div>
   </div>
+
+  <!-- full screen: a way out without Esc (touch screens), shown while the pointer moves -->
+  <button
+    v-if="isFullscreen"
+    class="player-fs-exit" :class="{shown: fsExitShown}"
+    title="Leave full screen (Esc)"
+    @click="toggleFullscreen" @mouseenter="holdFsExit(true)" @mouseleave="holdFsExit(false)"
+  ><i class="ti ti-minimize"></i></button>
 
   <!-- Entities on stage: separate from the narrative text, scoped to the current scene -->
   <div class="panel-splitter" v-if="playerCurrentScene && !playerUseGraphic" title="Drag to resize the panel (double-click: default width)"
@@ -665,7 +681,60 @@ window.GnoPlayer = {
     }
     function onFullscreenChange() {
       isFullscreen.value = !!root.value && fullscreenElement() === root.value;
+      onViewportResize();
+      if (isFullscreen.value) pokeFsExit();
+      else { clearTimeout(fsExitTimer); fsExitShown.value = false; }
     }
+
+    // The exit button shows while the pointer moves (or a finger taps) and
+    // fades out after a moment, unless the pointer rests on it.
+    const fsExitShown = ref(false);
+    let fsExitTimer = null;
+    let fsExitHeld = false;
+    function pokeFsExit() {
+      if (!isFullscreen.value) return;
+      fsExitShown.value = true;
+      clearTimeout(fsExitTimer);
+      if (!fsExitHeld) fsExitTimer = setTimeout(() => { fsExitShown.value = false; }, 2500);
+    }
+    function holdFsExit(held) {
+      fsExitHeld = held;
+      pokeFsExit();
+    }
+
+    /* In full screen the stage fills the screen, keeping its proportion, but
+       grows no larger than its background's own resolution: the background
+       covers the design's W×H (`slice`), so drawing the design at k times its
+       size draws the background at k·max(W/iw, H/ih) of its pixels, which
+       must stay ≤ 1. It never shrinks below the design's size unless the
+       screen is smaller (as outside full screen). With no background, the
+       design's size is the limit. Sizes are CSS pixels. */
+    const viewport = ref({ w: window.innerWidth, h: window.innerHeight });
+    function onViewportResize() {
+      viewport.value = { w: window.innerWidth, h: window.innerHeight };
+    }
+    const backgroundSizes = ref({});   // url -> { w, h } once the image has loaded
+    const stageBackground = computed(() => (playerStage.value ? playerStage.value.frames[0].background : ''));
+    watch(stageBackground, url => {
+      if (!url || url in backgroundSizes.value) return;
+      backgroundSizes.value = { ...backgroundSizes.value, [url]: null };
+      const img = new Image();
+      img.onload = () => {
+        if (img.naturalWidth && img.naturalHeight) backgroundSizes.value = { ...backgroundSizes.value, [url]: { w: img.naturalWidth, h: img.naturalHeight } };
+      };
+      img.src = url;
+    }, { immediate: true });
+    const stageWrapStyle = computed(() => {
+      const st = playerStage.value;
+      if (!st) return {};
+      if (!isFullscreen.value) return { maxWidth: st.width + 'px' };
+      const W = st.width, H = st.height;
+      const fit = Math.min(viewport.value.w / W, viewport.value.h / H);
+      const bg = backgroundSizes.value[stageBackground.value];
+      const limit = Math.max(1, bg ? Math.min(bg.w / W, bg.h / H) : 1);
+      const k = Math.min(fit, limit);
+      return { width: Math.floor(W * k) + 'px', height: Math.floor(H * k) + 'px' };
+    });
     function toggleFullscreen() {
       const el = root.value;
       if (!el) return;
@@ -682,18 +751,21 @@ window.GnoPlayer = {
 
     onMounted(() => {
       window.addEventListener('keydown', onPlayerKeydown);
+      window.addEventListener('resize', onViewportResize);
       document.addEventListener('fullscreenchange', onFullscreenChange);
       document.addEventListener('webkitfullscreenchange', onFullscreenChange);
     });
     onBeforeUnmount(() => {
       window.removeEventListener('keydown', onPlayerKeydown);
+      window.removeEventListener('resize', onViewportResize);
+      clearTimeout(fsExitTimer);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
       document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
       cancelOptionsClose();
     });
 
     return {
-      root, isFullscreen, canFullscreen, toggleFullscreen,
+      root, isFullscreen, canFullscreen, toggleFullscreen, fsExitShown, pokeFsExit, holdFsExit, stageWrapStyle,
       entitiesWidth, resizing, startEntitiesResize, resetEntitiesWidth,
       hasExplicitStart, playerCurrentScene, playerBaseScene, playerShowMenu,
       playerEntityRoster, playerInSubscene, playerTextFrames,

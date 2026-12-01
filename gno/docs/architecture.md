@@ -264,7 +264,16 @@ which the editor does whenever it loads another narrative
 (`resetPlayerProgress`). The toolbar's full-screen button calls
 `requestFullscreen` on the component's root (with the `webkit` fallbacks),
 and `fullscreenchange` keeps `isFullscreen` in step, including after Esc; it
-is hidden when the browser has no element full screen.
+is hidden when the browser has no element full screen. In full screen the
+template drops the toolbar, the start warning and the scene heading. With a
+stage, the root gets `fs-stage`: the stage is centered on black, sized by
+`stageWrapStyle` to fit the window but at most `min(iw/W, ih/H)` times the
+design's W×H, `iw×ih` being the background image's natural size (loaded
+once per URL into `backgroundSizes`), since the background covers the design
+(`slice`); never less than the design's size, and the design's size when
+there is no background. The fallback buttons (`.player-below`) float over the
+stage, and `.player-fs-exit` (top right) shows while the pointer moves
+(`pokeFsExit`), for touch screens without Esc.
 
 It steps through the narrative as a reader would. `buildScenePlayback` splits
 a scene's body into *beats* (pause points), per the rules documented in
