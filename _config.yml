@@ -7,7 +7,7 @@
 # keep their repo-relative links (jekyll-relative-links turns *.md into *.html).
 #
 # Pages:  index.html            — the three subprojects
-#         gno/index.md          — gnō- page (+ gno/authoring/, the editor online)
+#         gno/index.md          — gnō- page (+ gno/authoring/ and gno/player/, the editor and player online, with gno/lib/)
 #         noid/index.md         — noid page
 #         vp/index.md           — VP Studio page
 title: Mundorum

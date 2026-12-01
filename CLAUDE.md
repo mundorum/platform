@@ -32,8 +32,8 @@ touching files.
   (root) on every push, configured in `_config.yml`. It publishes the landing
   page (`index.html`), one page per subproject (`gno/index.md`,
   `noid/index.md`, `vp/index.md`), the docs in `docs/` (platform),
-  `gno/docs/`, `noid/docs/`, `vp/docs/`, and the gno editor online at
-  `gno/authoring/`. Link between docs with repo-relative paths
+  `gno/docs/`, `noid/docs/`, `vp/docs/`, and the gno editor and player online
+  at `gno/authoring/` and `gno/player/` (with their shared `gno/lib/`). Link between docs with repo-relative paths
   (`../noid/docs/x.md`); `jekyll-relative-links` turns them into page links.
   Jekyll publishes every file not listed in `exclude` in `_config.yml`, so
   add any new folder of code or private material there.

@@ -1,15 +1,17 @@
 # gnō- Architecture
 
-`gno/` is a **single-file, single-page application**: everything — markup, CSS,
-and application code — lives in [`authoring/index.html`](../authoring/index.html). There is no
-build step, no bundler, and no package.json; the file is opened directly in a
-browser. This is a deliberate scope choice, not a placeholder: `gno/` is
+`gno/` is a **client-side application with no build step**: two pages, the
+editor ([`authoring/index.html`](../authoring/index.html)) and the standalone
+player ([`player/index.html`](../player/index.html)), and the code they share
+in [`lib/`](../lib/). There is no bundler and no package.json; the pages load
+their scripts with plain `<script src>` tags and also work opened directly
+from disk. This is a deliberate scope choice, not a placeholder: `gno/` is
 isolated from the rest of the platform (see the root `CLAUDE.md`) and doesn't
 share tooling or code with `backend/`/`frontend/` or `noid/`.
 
 For the *narrative format itself* (scenes, entities, dialogs, diverts,
 Player pause rules), see [`../README.md`](../README.md). This document covers
-how the editor application that reads/writes that format is built.
+how the applications that read/write that format are built.
 
 ## Stack
 
@@ -22,47 +24,53 @@ how the editor application that reads/writes that format is built.
 | Icons | Tabler Icons webfont | jsdelivr |
 | Fonts | Lora / Outfit / JetBrains Mono | Google Fonts |
 
-All libraries are pulled from CDNs via `<script>`/`<link>` tags at the top of
-`index.html` — no local `node_modules`. This mirrors the "no build step"
+All libraries are pulled from CDNs via `<script>`/`<link>` tags in each
+page — no local `node_modules`. This mirrors the "no build step"
 constraint but is otherwise independent from the CSS design-token system
 shared with the rest of the platform (`--c-*` custom properties), which `gno/`
 also follows even though it doesn't import `assets/tokens.css` from
 `frontend/`.
 
-## File layout inside `index.html`
+## Files
 
-1. `<head>` — the favicon (an inline SVG `data:` URI of the app-tile icon from
-   `design/icons/gno-icon-tile.svg`, so the file stays self-contained),
-   font/icon links, then a single `<style>` block defining the
-   `--c-*`/`--font-*` custom properties (light palette in `:root`, dark
-   palette under `@media (prefers-color-scheme: dark)`) and all component CSS.
-2. `<body>` — the Vue template: topbar, left nav (`#nav-panel`), and
-   `#main-area` containing four mutually-exclusive view panels toggled by
-   `view === '...'` (`editor`, `graph`, `presentation`, `player`).
-3. A single trailing `<script>` block containing:
-   - Free (non-Vue) functions: the `.gno` parser, entity analyzer, Markdown
-     preview renderer, syntax highlighter, graph layout, catalog parsers, and
-     scenario-SVG (de)serialization.
-   - One `createApp({ ... })` call holding all reactive state and the methods
-     the template binds to, mounted to `#app`.
+| File | What it holds |
+|---|---|
+| `lib/gno-core.js` | Plain functions and constants, no Vue and no app state: the browser-save prefix, the language versions and converters, the `.gno` parser, the entity analyzer, the Markdown renderer, the Player pipeline (beats, stage frames, speech routing, layout, subscene placement), the image-catalog adapter, scenario-SVG build/parse, the persisted-shape sanitizers, the package decoders (`readZipPackage`, `decodePresentationYaml`, `decodeLayoutYaml`) and small helpers both pages need (`listSavedNarratives`, `readSavedNarrative`, `withSceneBounds`, `catalogImage`, `loadCatalog`). |
+| `lib/gno-player.js` | The Player as a Vue component, `GnoPlayer` (`<gno-player>`): its template, the reader's place, graphic mode, entity options, the entities panel and full screen. |
+| `lib/gno.css` | The design tokens (`--c-*`/`--font-*`, light and dark), base elements, the narrative pills and blocks that the preview and the Player both render, and the Player's styles. |
+| `authoring/index.html` | The editor: its own styles, the Vue template (topbar, left nav, four views), and one script with what only the editor uses (the demo narrative, the autosave draft, syntax highlighting, the graph layout) and its `createApp`. |
+| `player/index.html` | The standalone player: the case picker, loading and caching cases, and a `<gno-player>`. |
 
-There is no component decomposition — the whole UI is one Vue root instance
-with template `v-if`/`v-show` blocks per view. Given the file's size (~4200
-lines), when making changes prefer `grep -n` for the section comments (each
-major function is preceded by a comment explaining its *why*) over reading
-the file top to bottom.
+Each page loads `lib/gno.css` before its own styles, then the CDN libraries,
+`lib/gno-core.js`, `lib/gno-player.js` and its own script. They are classic
+scripts, not modules (which wouldn't load from disk): the top-level
+declarations of `gno-core.js` are globals the later scripts use directly;
+`gno-player.js` is wrapped in a function and defines only `GnoPlayer`. Each
+page registers it with `.component('gno-player', GnoPlayer)`.
+
+The editor's favicon is an inline SVG `data:` URI of the app-tile icon from
+`design/icons/gno-icon-tile.svg`, and so is the player's.
+
+There is no component decomposition inside the editor: it is one Vue root
+instance with template `v-if`/`v-show` blocks per view, and the Player is its
+only component. Given the files' size, when making changes prefer `grep -n`
+for the section comments (each major function is preceded by a comment
+explaining its *why*) over reading them top to bottom.
 
 ## Resizable side panels
 
 Each side panel has a `.panel-splitter` on its inner edge (the left
 navigation's sits absolutely at the left of `#main-area`). `startPanelResize`
 tracks the pointer on `window` and writes `panelWidths` (`nav`, `preview` —
-`null` means half and half with the source —, `scenarioSide`,
-`playerEntities`), clamped by `PANEL_LIMITS`; double-click resets one. While
+`null` means half and half with the source —, `scenarioSide`), clamped by
+`PANEL_LIMITS`; double-click resets one. While
 dragging, `#app.resizing` turns off the grid transition and pointer events
 elsewhere. Widths are a per-browser convenience in their own `localStorage`
 key (`gno-panel-widths`), not part of the narrative bundle. The Graph's scene
-panel keeps its own older handle (`onPanelResizeDown`, `nodePanelWidth`).
+panel keeps its own older handle (`onPanelResizeDown`, `nodePanelWidth`),
+and the Player's entities panel is the component's own
+(`startEntitiesResize`, key `gno-player-entities-width`), so it works the
+same in the standalone player.
 
 ## The four views
 
@@ -243,7 +251,22 @@ all persisted together as `_presentation.yaml`:
   reader opens an entity's options; `hover` when absent.
 
 ### Player
-Steps through the narrative as a reader would. `buildScenePlayback` splits
+The Player is the shared component `GnoPlayer` (`lib/gno-player.js`), which
+the editor shows as its fourth view and the standalone player shows alone.
+It is given one narrative as props: `source` (the `.gno` text, which it
+parses itself), `scenarioDesigns`, `entityAssociations`, `libraryCatalogs`
+(the fetched catalogs, `{ id: { status, images } }`, read through
+`catalogImage`) and `entityOptionsMode`. The editor binds them to its live
+state, so the Player follows every edit. `active` says whether it is on
+screen (it starts at the start scene when first shown, and only then takes
+the Space key); bumping `restartKey` sends the reader back to the start,
+which the editor does whenever it loads another narrative
+(`resetPlayerProgress`). The toolbar's full-screen button calls
+`requestFullscreen` on the component's root (with the `webkit` fallbacks),
+and `fullscreenchange` keeps `isFullscreen` in step, including after Esc; it
+is hidden when the browser has no element full screen.
+
+It steps through the narrative as a reader would. `buildScenePlayback` splits
 a scene's body into *beats* (pause points), per the rules documented in
 `README.md` (a lone `--` line, or the end of a dialog/dialog-set unless
 only diverts follow). Alongside beats it tracks which entities are "on
@@ -319,6 +342,33 @@ centers the subscene at its design's size. Each box is in its parent frame's
 units, so the transforms compose down the stack. Frames below the top are `.stage-inert`. Whether the
 Player is graphic follows the bottom frame's design; the controls' fallbacks
 (`playerActionSlots`) follow the top frame's.
+
+## Standalone player
+
+`player/index.html` is a small Vue app around one `<gno-player>`. It reads
+the case from the page's address (`openFromLocation`): `?id=<name>` opens a
+named save (`readSavedNarrative`), `?url=<zip>&cache=0|1|2` a zip on the web,
+and neither shows the picker. The parameters and the cache modes are
+described for users in `README.md`, "Standalone player".
+
+A web case is downloaded with `fetch` (`cache: 'no-cache'` for a forced
+update, so the HTTP cache can't serve a stale zip) and read with the same
+`readZipPackage` the editor uses for an uploaded zip, so it is converted like
+any zip. The cache keeps the zip's bytes, base64, in `localStorage` under
+`gno-player-cache:<absolute url>` (`{ url, name, size, cachedAt, zip }`):
+keeping the file rather than the decoded package means a cached case is
+decoded and converted each time, by whatever version the player is then.
+A zip is cached only after it has been read successfully. Writing can fail
+when the storage is full; the case still plays, with a notice.
+
+The decoded package goes into the player's own reactive state
+(`applyBundle`: the same sanitizers as the editor's), its image libraries'
+catalogs are fetched with `loadCatalog`, and `restartKey` is bumped. Every
+load takes a sequence number, so the results of a load (or a catalog fetch)
+overtaken by a newer one are dropped. A case chosen in the picker is opened
+with `history.pushState`, carrying `{ picker: true }` in the history state,
+which is what keeps the **Cases** button for it (also after a reload); a
+`popstate` listener reopens whatever the address names.
 
 ## Persistence model
 

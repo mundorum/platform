@@ -161,6 +161,10 @@ Why?
 
 The `Player` tab in the editor lets you step through a narrative as a reader would, one pause at a time.
 
+The same Player also runs on its own, without the editor: see [Standalone player](#standalone-player).
+
+The full-screen button, at the right of the Player's toolbar, puts the Player alone on the whole screen; `Esc` or the same button leaves it. Browsers that can't show a page element in full screen (Safari on iPhone) don't show the button.
+
 ### Start and End scenes
 
 Exactly one scene should be marked `(*)` — in parentheses, right after the scenario name in the heading. The player begins there:
@@ -330,6 +334,39 @@ The subscene is fitted into that item's box, keeping its proportion, and centere
 To see the result while designing, pick a scenario in **Preview subscene**, in the toolbar of **Presentation → Scenarios**. It is drawn faintly where it would open: moving or resizing the box moves the preview along. The scenarios this one opens as subscenes are listed first. The preview is only for designing and is never exported. In the inspector, the ID suggestions include `subscene` and a `subscene.<scenario>` for each scenario this one opens as a subscene.
 
 The subscene's controls (`action_proceed`, `action_regress`, `action_N`, `<entity>.action_N`) come from its own design, and its `action_regress` closes it. A subscene whose scenario has no design is shown as a text card on the stage. Whether the Player is graphic follows the scene underneath: when it plays as text, its subscenes are text too, shown as cards below the dimmed scene.
+
+## Standalone player
+
+[`player/index.html`](player/index.html) plays a narrative (a *case*) without the editor: only the Player, under a slim bar with the case's name. Online it is at `https://mundorum.github.io/platform/gno/player/`. It has the same full-screen button as the editor's Player.
+
+Which case it plays comes from the page's address:
+
+| Address | Plays |
+|---|---|
+| `player/?id=<name>` | the narrative saved under that name in this browser, with the editor's `Save` button |
+| `player/?url=<zip>` | a zip published on the web, as the editor's `Download` exports it |
+| `player/?url=<zip>&cache=<n>` | the same, `n` (0, 1 or 2) saying whether a copy of the zip is kept in this browser (below) |
+| `player/` | nothing yet: it asks which case to play (below) |
+
+The parameter values must be URL-encoded (`encodeURIComponent`), and `url` may be relative to the player's page. For example, the address of a case published on GitHub Pages and cached once:
+
+~~~
+https://mundorum.github.io/platform/gno/player/?url=https%3A%2F%2Fmundorum.github.io%2Fharena-cases%2Fethics%2Fsyphilis%2Fcases%2FNDI_Caso_Sifilis_v01.zip&cache=1
+~~~
+
+The zip must be served so that other sites can read it (CORS, as GitHub Pages does). `cache` says whether the zip is kept in this browser's `localStorage`, under the key prefix `gno-player-cache:` followed by the zip's address:
+
+| `cache` | Name | What happens |
+|---|---|---|
+| `0` (or absent) | not cached | The zip is downloaded every time; nothing is kept. |
+| `1` | cached, persistent | The first time, the zip is downloaded and a copy kept. From then on (with `cache=1`), the copy is played and nothing is downloaded. |
+| `2` | cached, forced update | The zip is always downloaded, and the kept copy replaced. If it can't be downloaded, the kept copy is played, with a notice. |
+
+The copy is the zip as it was downloaded, so it is read, and converted if it was written in an older version of the language (see [Versions](#versions)), each time it is played, like any zip.
+
+Without `id` or `url`, the player shows a list of cases to choose from: the narratives saved in this browser, the cases cached from the web, and a field for the address of a zip with the three cache options. A case chosen there gets an address of its own (which can be bookmarked or shared), the browser's Back button returns to the list, and so does the bar's **Cases** button. The list isn't offered when the page was opened on a case.
+
+Images come from the narrative's image libraries, fetched live as in the editor; a library that can't be fetched leaves its images out, with a notice.
 
 ## Side panels
 

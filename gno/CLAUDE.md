@@ -1,14 +1,18 @@
 # gnō — CLAUDE.md
 
-`gno/` is a standalone client-side app: everything is in `authoring/index.html` (see
-`docs/architecture.md`). The narrative format and the Player are described in
+`gno/` is a standalone client-side app with no build step: the editor
+(`authoring/index.html`), the standalone player (`player/index.html`) and the
+code both load from `lib/` (`gno-core.js`: language, converters, Player
+pipeline; `gno-player.js`: the `<gno-player>` component; `gno.css`). See
+`docs/architecture.md`. Code that both pages need goes in `lib/`, never
+copied into a page; a change to `lib/` affects both, so check both. The narrative format and the Player are described in
 `README.md`, and the changes between language versions in the versions
 journal, `docs/versions.md`. It shares nothing with the rest of the platform.
 
 ## Language versions: always follow this protocol
 
 The gnō language is versioned. **Every change to `gno/` must follow these
-rules.** The current version is in `GNO_VERSION` (`authoring/index.html`, section
+rules.** The current version is in `GNO_VERSION` (`lib/gno-core.js`, section
 "LANGUAGE VERSIONS AND CONVERTERS"); what changed in each version is in the
 versions journal, `docs/versions.md`.
 
@@ -129,7 +133,8 @@ both.
 
 Test each converter change in a headless browser (Chromium can load
 `authoring/index.html` with a test script appended; keep harnesses outside the repo,
-in the scratchpad). Cover a package of the previous version opened in each
+in the scratchpad, and serve them over HTTP next to `lib/` so the page's
+`../lib/` scripts resolve). Cover a package of the previous version opened in each
 way: a zip without a manifest, a zip with one, a bare `.gno`, a named
 browser save and the autosave draft. Check the converted text, the notes,
 and that opening a current package converts nothing.

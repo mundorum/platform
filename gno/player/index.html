@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>gnō- Player</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2064%2064%22%3E%3Crect%20width=%2264%22%20height=%2264%22%20rx=%2214%22%20fill=%22%237a3e1a%22/%3E%3Cg%20fill=%22none%22%20stroke=%22%23f8f3e8%22%20stroke-width=%223.6%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%20transform=%22translate%286.4%206.4%29%20scale%280.8%29%22%3E%3Cpath%20d=%22M6%2052V32A26%2026%200%200%201%2058%2032V52M3%2052H61%22/%3E%3Crect%20x=%2213%22%20y=%2228%22%20width=%2212%22%20height=%2212%22%20rx=%223.5%22/%3E%3Cpath%20d=%22M25%2034H30M30%2034C36%2034%2036%2024%2041%2024M30%2034C35%2034%2036%2043%2041%2043%22/%3E%3Cpath%20d=%22M41%2020L49%2024L41%2028ZM41%2039L49%2043L41%2047Z%22%20fill=%22%23f8f3e8%22/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;1,400&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+<link rel="stylesheet" href="../lib/gno.css">
+<style>
+/* The standalone gnō- Player: a slim top bar, then either the case picker
+   or the Player (the shared <gno-player>, styled in lib/gno.css). */
+[v-cloak] { display: none; }
+
+#player-app {
+  display: grid;
+  grid-template-rows: 46px 1fr;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ── Top bar ── */
+.pl-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 18px;
+  background: var(--c-surface);
+  border-bottom: 0.5px solid var(--c-border-strong);
+  min-width: 0;
+}
+.pl-logo {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--c-accent);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.pl-logo .gno-logo { width: 24px; height: 24px; }
+.pl-logo small { font-weight: 400; color: var(--c-muted); letter-spacing: 0; }
+.pl-case-name {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--c-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.pl-origin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--c-muted);
+  white-space: nowrap;
+}
+.pl-spacer { flex: 1; }
+
+/* ── Main area ── */
+.pl-main {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.pl-scroll { flex: 1; overflow-y: auto; padding: 36px 20px 48px; }
+.pl-column { max-width: 720px; margin: 0 auto; }
+.pl-title {
+  font-family: var(--font-doc);
+  font-size: 24px;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+.pl-lede { color: var(--c-muted); font-size: 14px; margin-bottom: 26px; line-height: 1.5; }
+
+.pl-card {
+  background: var(--c-surface);
+  border: 0.5px solid var(--c-border-strong);
+  border-radius: 8px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+}
+.pl-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.pl-card h2 i { color: var(--c-accent); font-size: 17px; }
+.pl-empty { font-size: 13px; color: var(--c-muted); font-style: italic; line-height: 1.5; }
+
+.pl-url-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 0.5px solid var(--c-border-strong);
+  border-radius: 6px;
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+.pl-url-input:focus { outline: none; border-color: var(--c-accent); }
+.pl-cache-options { border: none; margin: 14px 0 16px; display: flex; flex-direction: column; gap: 8px; }
+.pl-cache-options legend { font-size: 12px; font-weight: 600; color: var(--c-muted); margin-bottom: 6px; }
+.pl-cache-option { display: flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 1.4; cursor: pointer; }
+.pl-cache-option input { accent-color: var(--c-accent); }
+.pl-cache-option span { color: var(--c-muted); }
+.pl-cache-option strong { font-weight: 500; color: var(--c-text); }
+.pl-actions { display: flex; gap: 8px; align-items: center; }
+.pl-actions .tb-btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+.pl-case-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.pl-case-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0.5px solid var(--c-border);
+  border-radius: 6px;
+}
+.pl-case-row:hover { border-color: var(--c-border-strong); background: var(--c-accent-light); }
+.pl-case-link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--c-text);
+  text-decoration: none;
+}
+.pl-case-link:hover .pl-case-title { color: var(--c-accent); }
+.pl-case-title { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 500; }
+.pl-case-title i { color: var(--c-accent); }
+.pl-case-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--c-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: var(--c-muted);
+  font-size: 15px;
+  cursor: pointer;
+}
+.pl-icon-btn:hover { color: var(--c-accent); background: var(--c-surface); }
+
+/* ── Loading and errors ── */
+.pl-status {
+  margin: 80px auto 0;
+  max-width: 560px;
+  padding: 0 20px;
+  text-align: center;
+  color: var(--c-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.pl-status > i { display: block; font-size: 30px; margin-bottom: 10px; color: var(--c-accent); }
+.pl-status .pl-spin { animation: pl-spin 1s linear infinite; }
+@keyframes pl-spin { to { transform: rotate(360deg); } }
+.pl-status-detail { font-family: var(--font-mono); font-size: 12px; word-break: break-all; margin-top: 6px; }
+.pl-status .pl-actions { justify-content: center; margin-top: 18px; }
+
+/* ── Notices (version conversion, caching, image libraries) ── */
+.pl-notices {
+  position: fixed;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  width: min(640px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pl-notices .version-notice { position: static; transform: none; width: auto; }
+.pl-notices details { margin: 6px 0 0 24px; font-size: 12.5px; }
+.pl-notices summary { cursor: pointer; color: var(--c-muted); }
+</style>
+</head>
+<body>
+<div id="vue-mount">
+<div id="player-app" v-cloak>
+
+  <header class="pl-topbar">
+    <div class="pl-logo" :title="'gnō language version ' + gnoVersion">
+      <svg class="gno-logo" viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M6 52 V32 A26 26 0 0 1 58 32 V52"/>
+        <path d="M3 52 H61"/>
+        <rect x="13" y="28" width="12" height="12" rx="3.5"/>
+        <path d="M25 34 H30"/>
+        <path d="M30 34 C36 34 36 24 41 24"/>
+        <path d="M30 34 C35 34 36 43 41 43"/>
+        <path class="gno-logo-a" d="M41 20 L49 24 L41 28 Z"/>
+        <path class="gno-logo-b" d="M41 39 L49 43 L41 47 Z"/>
+      </svg>
+      gnō- <small>player</small>
+    </div>
+    <template v-if="phase === 'play' && current">
+      <span class="pl-case-name" :title="current.where">{{ current.title }}</span>
+      <span class="pl-origin" :title="current.originHint"><i class="ti" :class="current.originIcon"></i> {{ current.originLabel }}</span>
+    </template>
+    <div class="pl-spacer"></div>
+    <a v-if="pickerMode && phase !== 'pick'" class="tb-btn ghost" :href="pageBase" @click.prevent="showPicker">
+      <i class="ti ti-list"></i> Cases
+    </a>
+  </header>
+
+  <main class="pl-main">
+
+    <!-- The case picker: when the URL names no case -->
+    <div class="pl-scroll" v-if="phase === 'pick'">
+      <div class="pl-column">
+        <h1 class="pl-title">Choose a case to play</h1>
+        <p class="pl-lede">Play a case published on the web as a zip exported by the gnō- editor, or one saved in this browser.</p>
+
+        <form class="pl-card" @submit.prevent="playWebCase">
+          <h2><i class="ti ti-world"></i> From the web</h2>
+          <input
+            class="pl-url-input"
+            type="url"
+            v-model.trim="webUrl"
+            placeholder="https://…/case.zip"
+            spellcheck="false"
+            aria-label="Address of the case zip"
+            required
+          >
+          <fieldset class="pl-cache-options">
+            <legend>Keep a copy in this browser</legend>
+            <label class="pl-cache-option" v-for="m in cacheModes" :key="m.value">
+              <input type="radio" name="cache" :value="m.value" v-model="webCacheMode">
+              <div><strong>{{ m.label }}</strong> <span>— {{ m.hint }}</span></div>
+            </label>
+          </fieldset>
+          <div class="pl-actions">
+            <button class="tb-btn" type="submit" :disabled="!webUrl"><i class="ti ti-player-play"></i> Play</button>
+          </div>
+        </form>
+
+        <section class="pl-card">
+          <h2><i class="ti ti-device-floppy"></i> Saved in this browser</h2>
+          <p class="pl-empty" v-if="!savedCases.length">
+            No narratives are saved in this browser. Those saved with the editor's Save button appear here.
+          </p>
+          <ul class="pl-case-list" v-else>
+            <li class="pl-case-row" v-for="name in savedCases" :key="name">
+              <a class="pl-case-link" :href="caseHref({ id: name })" @click.prevent="go({ id: name })">
+                <span class="pl-case-title"><i class="ti ti-player-play"></i> {{ name }}</span>
+              </a>
+            </li>
+          </ul>
+        </section>
+
+        <section class="pl-card" v-if="cachedCases.length">
+          <h2><i class="ti ti-database"></i> Cached from the web</h2>
+          <ul class="pl-case-list">
+            <li class="pl-case-row" v-for="c in cachedCases" :key="c.url">
+              <a class="pl-case-link" :href="caseHref({ url: c.url, cache: 1 })" @click.prevent="go({ url: c.url, cache: 1 })" :title="'Play the cached copy of ' + c.url">
+                <span class="pl-case-title"><i class="ti ti-player-play"></i> {{ c.name }}</span>
+                <span class="pl-case-meta">{{ c.url }} · cached {{ formatDate(c.cachedAt) }}</span>
+              </a>
+              <button class="pl-icon-btn" title="Update from the web and play" @click="go({ url: c.url, cache: 2 })"><i class="ti ti-refresh"></i></button>
+              <button class="pl-icon-btn" title="Remove the cached copy" @click="removeCached(c.url)"><i class="ti ti-trash"></i></button>
+            </li>
+          </ul>
+        </section>
+      </div>
+    </div>
+
+    <div class="pl-status" v-else-if="phase === 'loading'" role="status">
+      <i class="ti ti-loader-2 pl-spin"></i>
+      Loading the case…
+      <div class="pl-status-detail" v-if="loadingWhat">{{ loadingWhat }}</div>
+    </div>
+
+    <div class="pl-status" v-else-if="phase === 'error'" role="alert">
+      <i class="ti ti-alert-triangle"></i>
+      {{ errorMessage }}
+      <div class="pl-status-detail" v-if="errorDetail">{{ errorDetail }}</div>
+      <div class="pl-actions">
+        <button class="tb-btn ghost" @click="openFromLocation"><i class="ti ti-refresh"></i> Try again</button>
+        <a v-if="pickerMode" class="tb-btn ghost" :href="pageBase" @click.prevent="showPicker"><i class="ti ti-list"></i> Choose another case</a>
+      </div>
+    </div>
+
+    <gno-player
+      v-else
+      :restart-key="restartKey"
+      :source="narrative.source"
+      :scenario-designs="narrative.scenarioDesigns"
+      :entity-associations="narrative.entityAssociations"
+      :library-catalogs="libraryCatalogs"
+      :entity-options-mode="narrative.entityOptionsMode"
+    ></gno-player>
+  </main>
+
+  <div class="pl-notices" v-if="notices.length">
+    <div class="version-notice" v-for="n in notices" :key="n.key" role="status">
+      <div class="version-notice-head">
+        <i class="ti" :class="n.icon"></i>
+        <span>{{ n.text }}</span>
+        <button class="pl-icon-btn" title="Dismiss" @click="dismissNotice(n.key)"><i class="ti ti-x"></i></button>
+      </div>
+      <details v-if="n.details && n.details.length">
+        <summary>Details</summary>
+        <ul><li v-for="(d, i) in n.details" :key="i">{{ d }}</li></ul>
+      </details>
+    </div>
+  </div>
+</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<script src="../lib/gno-core.js"></script>
+<script src="../lib/gno-player.js"></script>
+<script>
+/* ── The standalone gnō- Player ──
+   Plays one case (a narrative package) and nothing else. Which case comes
+   from the page's URL:
+     ?id=<name>                a narrative saved in this browser by the editor
+     ?url=<zip>&cache=0|1|2    a zip on the web, as exported by the editor
+   With neither, it shows the case picker. `cache` (default 0) says whether
+   the zip is kept in this browser: 0 not cached; 1 cached, persistent (a
+   cached copy is used instead of downloading the zip again); 2 cached, forced
+   update (always downloaded, and the cached copy replaced).
+   A cached zip is kept as it was downloaded, so it is decoded (and, for an
+   older language version, converted) each time it is opened, like any zip. */
+const { createApp, ref, reactive, computed } = Vue;
+
+const CACHE_PREFIX = 'gno-player-cache:';
+const CACHE_MODES = [
+  { value: 0, label: 'Not cached', hint: 'downloaded every time, nothing kept' },
+  { value: 1, label: 'Cached, persistent', hint: 'kept the first time, then played from the copy' },
+  { value: 2, label: 'Cached, forced update', hint: 'always downloaded, the copy replaced' },
+];
+
+function parseCacheMode(raw) {
+  const n = Number(raw);
+  return n === 1 || n === 2 ? n : 0;
+}
+
+function bytesToBase64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function base64ToBytes(b64) {
+  const s = atob(b64);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+// A cached case: { url, name, size, cachedAt, zip (base64) }, keyed by its
+// absolute URL.
+function readCachedCase(url) {
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + url);
+    const c = raw && JSON.parse(raw);
+    return c && typeof c.zip === 'string' ? c : null;
+  } catch (e) {
+    return null;
+  }
+}
+// Throws when the browser storage refuses it (full, disabled).
+function writeCachedCase(url, name, bytes) {
+  localStorage.setItem(CACHE_PREFIX + url, JSON.stringify({
+    url, name, size: bytes.length, cachedAt: Date.now(), zip: bytesToBase64(bytes),
+  }));
+}
+function listCachedCases() {
+  const list = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(CACHE_PREFIX)) continue;
+      const c = readCachedCase(key.slice(CACHE_PREFIX.length));
+      if (c) list.push({ url: c.url, name: c.name || c.url, cachedAt: c.cachedAt });
+    }
+  } catch (e) { /* no storage */ }
+  return list.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+const baseName = name => String(name || '').split('/').pop().replace(/\.(gno|md|txt|zip)$/i, '') || 'untitled';
+
+createApp({
+  setup() {
+    const phase = ref('loading');           // 'pick' | 'loading' | 'error' | 'play'
+    const loadingWhat = ref('');
+    const errorMessage = ref('');
+    const errorDetail = ref('');
+
+    // The picker is offered when the page was opened without a case, and
+    // kept (the "Cases" button) for the cases chosen from it.
+    const initialQuery = new URLSearchParams(location.search);
+    const pickerMode = ref(!(initialQuery.has('id') || initialQuery.has('url')) || !!(history.state && history.state.picker));
+    const pageBase = location.pathname;
+
+    // What is being played: the narrative the <gno-player> receives.
+    const narrative = reactive({ source: '', scenarioDesigns: {}, entityAssociations: {}, entityOptionsMode: 'hover' });
+    const libraryCatalogs = reactive({});
+    const restartKey = ref(0);
+    // { title, where, originIcon, originLabel, originHint }
+    const current = ref(null);
+
+    const notices = ref([]);
+    let noticeSeq = 0;
+    function notify(icon, text, details) {
+      notices.value.push({ key: ++noticeSeq, icon, text, details: details || [] });
+    }
+    function dismissNotice(key) {
+      notices.value = notices.value.filter(n => n.key !== key);
+    }
+
+    /* ── Picker ── */
+    const storageVersion = ref(0);
+    const savedCases = computed(() => { storageVersion.value; return listSavedNarratives(); });
+    const cachedCases = computed(() => { storageVersion.value; return listCachedCases(); });
+    const webUrl = ref('');
+    const webCacheMode = ref(0);
+
+    function caseHref(c) {
+      const q = new URLSearchParams();
+      if (c.id !== undefined) q.set('id', c.id);
+      else {
+        q.set('url', c.url);
+        if (c.cache) q.set('cache', String(c.cache));
+      }
+      return pageBase + '?' + q.toString();
+    }
+    // Opens a case chosen in the picker, as a page address of its own (so it
+    // can be reloaded, bookmarked or shared); Back returns to the picker.
+    function go(c) {
+      history.pushState({ picker: true }, '', caseHref(c));
+      openFromLocation();
+    }
+    function playWebCase() {
+      if (webUrl.value) go({ url: webUrl.value, cache: webCacheMode.value });
+    }
+    function showPicker() {
+      history.pushState({ picker: true }, '', pageBase);
+      openFromLocation();
+    }
+    function removeCached(url) {
+      try { localStorage.removeItem(CACHE_PREFIX + url); } catch (e) { /* ignore */ }
+      storageVersion.value++;
+    }
+    function formatDate(ms) {
+      return ms ? new Date(ms).toLocaleString() : 'some time ago';
+    }
+
+    /* ── Loading a case ── */
+    let loadSeq = 0;   // a newer load makes the results of an older one stale
+
+    // Puts a decoded package (already at GNO_VERSION) on the Player, and
+    // fetches its image libraries' catalogs.
+    function applyBundle(bundle, seq) {
+      const p = bundle.presentation || {};
+      narrative.source = bundle.source || '';
+      narrative.scenarioDesigns = sanitizeScenarioDesigns(p.scenario_designs);
+      narrative.entityAssociations = sanitizeEntityAssociations(p.entities);
+      narrative.entityOptionsMode = sanitizeEntityOptionsMode(p.player && p.player.entity_options);
+      Object.keys(libraryCatalogs).forEach(k => delete libraryCatalogs[k]);
+      Object.entries(sanitizeImageLibraries(p.image_libraries)).forEach(([id, url]) => {
+        libraryCatalogs[id] = { status: 'loading', images: [] };
+        loadCatalog(url).then(({ images }) => {
+          if (seq === loadSeq) libraryCatalogs[id] = { status: 'loaded', images };
+        }).catch(err => {
+          if (seq !== loadSeq) return;
+          libraryCatalogs[id] = { status: 'error', images: [] };
+          notify('ti-photo-off', `The images of library "${id}" could not be loaded, so some of the case's pictures are missing.`, [url, err.message]);
+        });
+      });
+      restartKey.value++;
+    }
+
+    function reportVersion(report) {
+      if (!report) return;
+      if (report.error) notify('ti-alert-triangle', `This case was written in version ${report.from} of the gnō language: ${report.error}`, report.notes);
+      else notify('ti-versions', `This case was written in version ${report.from} of the gnō language and was converted to version ${report.to} to be played.`, report.notes);
+    }
+
+    function fail(message, detail) {
+      errorMessage.value = message;
+      errorDetail.value = detail || '';
+      phase.value = 'error';
+    }
+
+    function openSaved(name, seq) {
+      const saved = readSavedNarrative(name);
+      if (!saved) {
+        fail(`No narrative named "${name}" is saved in this browser.`, 'Narratives are saved with the editor\'s Save button, in the same browser.');
+        return;
+      }
+      applyBundle(saved.bundle, seq);
+      reportVersion(saved.report);
+      current.value = {
+        title: name, where: name,
+        originIcon: 'ti-device-floppy', originLabel: 'saved in this browser',
+        originHint: 'A narrative saved with the editor in this browser',
+      };
+      phase.value = 'play';
+    }
+
+    async function download(url, mode) {
+      const res = await fetch(url, { cache: mode === 2 ? 'no-cache' : 'default' });
+      if (!res.ok) throw new Error(`The server answered ${res.status}${res.statusText ? ' ' + res.statusText : ''}.`);
+      return new Uint8Array(await res.arrayBuffer());
+    }
+
+    async function openWeb(rawUrl, mode, seq) {
+      let url;
+      try { url = new URL(rawUrl, location.href).href; } catch (e) { fail('The case address is not a valid URL.', rawUrl); return; }
+      loadingWhat.value = url;
+      const cached = mode === 0 ? null : readCachedCase(url);
+      let bytes = null;
+      let fromCache = false;
+      if (mode === 1 && cached) {
+        bytes = base64ToBytes(cached.zip);
+        fromCache = true;
+      } else {
+        try {
+          bytes = await download(url, mode);
+        } catch (err) {
+          if (seq !== loadSeq) return;
+          // A forced update that can't reach the web falls back to the copy it has.
+          if (mode === 2 && cached) {
+            bytes = base64ToBytes(cached.zip);
+            fromCache = true;
+            notify('ti-cloud-off', `The case could not be updated from the web, so the copy cached on ${formatDate(cached.cachedAt)} is played.`, [err.message]);
+          } else {
+            const hint = err instanceof TypeError ? 'The address may be wrong, the network down, or the server may not let other sites read the file (CORS).' : '';
+            fail('The case could not be downloaded.', [url, err.message, hint].filter(Boolean).join(' — '));
+            return;
+          }
+        }
+      }
+      if (seq !== loadSeq) return;
+      let pkg;
+      try {
+        pkg = await readZipPackage(bytes);
+      } catch (err) {
+        if (seq !== loadSeq) return;
+        fail(fromCache ? 'The cached copy of the case could not be read.' : 'The file is not a case exported by the gnō- editor.', [url, err.message].join(' — '));
+        return;
+      }
+      if (seq !== loadSeq) return;
+      if (!fromCache && mode !== 0) {
+        try {
+          writeCachedCase(url, baseName(pkg.name), bytes);
+        } catch (err) {
+          notify('ti-database-off', 'The case is played, but it could not be cached: this browser\'s storage is full or disabled.', [err.message]);
+        }
+        storageVersion.value++;
+      }
+      applyBundle(pkg.bundle, seq);
+      reportVersion(pkg.report);
+      current.value = {
+        title: baseName(pkg.name), where: url,
+        originIcon: fromCache ? 'ti-database' : 'ti-world',
+        originLabel: fromCache ? 'cached copy' : (mode === 0 ? 'from the web' : 'from the web, cached'),
+        originHint: (fromCache ? 'Played from the copy cached in this browser of ' : 'Downloaded from ') + url,
+      };
+      phase.value = 'play';
+    }
+
+    // Reads the case from the page's URL and opens it (or the picker).
+    async function openFromLocation() {
+      const seq = ++loadSeq;
+      const q = new URLSearchParams(location.search);
+      notices.value = [];
+      current.value = null;
+      loadingWhat.value = '';
+      document.title = 'gnō- Player';
+      if (q.has('id')) {
+        openSaved(q.get('id'), seq);
+      } else if (q.get('url')) {
+        phase.value = 'loading';
+        await openWeb(q.get('url'), parseCacheMode(q.get('cache')), seq);
+      } else {
+        pickerMode.value = true;
+        storageVersion.value++;
+        phase.value = 'pick';
+      }
+      if (seq === loadSeq && phase.value === 'play' && current.value) document.title = current.value.title + ' · gnō- Player';
+    }
+
+    window.addEventListener('popstate', () => {
+      if (history.state && history.state.picker) pickerMode.value = true;
+      openFromLocation();
+    });
+    // Another tab (the editor) saving a narrative, or caching a case.
+    window.addEventListener('storage', () => { storageVersion.value++; });
+
+    openFromLocation();
+
+    return {
+      gnoVersion: GNO_VERSION,
+      phase, loadingWhat, errorMessage, errorDetail, pickerMode, pageBase,
+      narrative, libraryCatalogs, restartKey, current,
+      notices, dismissNotice,
+      savedCases, cachedCases, webUrl, webCacheMode, cacheModes: CACHE_MODES,
+      caseHref, go, playWebCase, showPicker, removeCached, formatDate,
+      openFromLocation,
+    };
+  },
+}).component('gno-player', GnoPlayer).mount('#vue-mount');
+</script>
+</body>
+</html>
