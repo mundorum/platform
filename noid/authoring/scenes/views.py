@@ -1,6 +1,4 @@
-import hashlib
 import json
-import mimetypes
 import re
 import shutil
 import uuid
@@ -39,117 +37,15 @@ def _enabled_modules() -> list[str]:
 
 # ── post-run resource scanner ─────────────────────────────────────────────────
 
-_SCAN_SLUG_UNSAFE = re.compile(r'[^a-z0-9/\-]')
-_SCAN_MULTI_DASH  = re.compile(r'-{2,}')
+def _scan_new_resources(scene: 'Scene | None', user, run: 'SceneRun | None' = None,
+                        started_at=None, spec=None) -> int:
+    """Register the files a run wrote as Resources, with their provenance.
 
-
-def _scan_normalize_slug(name: str) -> str:
-    s = name.lower().replace('_', '-').replace(' ', '-')
-    s = _SCAN_SLUG_UNSAFE.sub('', s)
-    s = _SCAN_MULTI_DASH.sub('-', s)
-    return s.strip('-/')
-
-
-def _scan_sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, 'rb') as fh:
-        for chunk in iter(lambda: fh.read(65536), b''):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def _scan_detect_type(mime: str, ext: str) -> str:
-    from resources.models import Resource
-    ext = ext.lower()
-    if ext == '.pdf' or mime == 'application/pdf':
-        return Resource.TYPE_PDF
-    if mime.startswith('image/'):
-        return Resource.TYPE_IMAGE
-    if ext in ('.csv', '.tsv') or mime in ('text/csv', 'application/vnd.ms-excel'):
-        return Resource.TYPE_CSV
-    if ext == '.py' or mime in ('text/x-python', 'application/x-python'):
-        return Resource.TYPE_PYTHON
-    if mime.startswith('text/') or ext in ('.txt', '.md', '.rst'):
-        return Resource.TYPE_TEXT
-    return Resource.TYPE_OTHER
-
-
-def _scan_new_resources(scene: 'Scene | None', user) -> int:
-    """Scan scene data dir and shared dir for files not yet in Resource DB.
-
-    Creates Resource records for any newly discovered files.
-    Returns the count of new records created.
+    Kept as a name for callers (editor/views.py); the logic lives in
+    resources/provenance.py.
     """
-    from resources.models import Resource
-
-    dirs_to_scan: list[tuple[Path, str, 'Scene | None']] = []
-
-    if scene and scene.package_dir:
-        data_dir = Path(scene.package_dir) / 'data'
-        if data_dir.exists():
-            dirs_to_scan.append((data_dir, Resource.SCOPE_SCENE, scene))
-
-    shared_root = Path(settings.SHARED_RESOURCES_DIR)
-    if shared_root.exists():
-        dirs_to_scan.append((shared_root, Resource.SCOPE_SHARED, None))
-
-    if not dirs_to_scan:
-        return 0
-
-    # Resolve so a stray relative storage_path (e.g. legacy data) can't defeat
-    # the dedup check and cause the same on-disk file to be registered twice.
-    known_paths = {
-        str(Path(p).resolve())
-        for p in Resource.objects.values_list('storage_path', flat=True)
-    }
-    owner = user if (user and hasattr(user, 'is_authenticated') and user.is_authenticated) else None
-    created = 0
-
-    for root_dir, scope, scene_obj in dirs_to_scan:
-        for file_path in root_dir.rglob('*'):
-            if not file_path.is_file():
-                continue
-            abs_path = str(file_path.resolve())
-            if abs_path in known_paths:
-                continue
-
-            ext   = file_path.suffix.lower()
-            bare  = file_path.stem
-            rel_parts = list(file_path.relative_to(root_dir).parts[:-1])
-            slug_parts = rel_parts + [bare]
-            slug = '/'.join(_scan_normalize_slug(p) for p in slug_parts if p)
-            if not slug:
-                slug = _scan_normalize_slug(bare) or 'file'
-
-            mime  = mimetypes.guess_type(abs_path)[0] or ''
-            rtype = _scan_detect_type(mime, ext)
-            size  = file_path.stat().st_size
-            sha   = _scan_sha256(file_path)
-
-            base_slug = slug
-            for suffix in range(200):
-                candidate = base_slug if suffix == 0 else f'{base_slug}-{suffix}'
-                try:
-                    Resource.objects.create(
-                        slug=candidate,
-                        extension=ext,
-                        scope=scope,
-                        scene=scene_obj,
-                        display_name=file_path.name,
-                        resource_type=rtype,
-                        mime_type=mime,
-                        storage_path=abs_path,
-                        size_bytes=size,
-                        sha256=sha,
-                        created_by=owner,
-                    )
-                    known_paths.add(abs_path)
-                    created += 1
-                    break
-                except Exception:
-                    continue
-
-    return created
+    from resources.provenance import register_run_outputs
+    return register_run_outputs(scene, user, run=run, started_at=started_at, spec=spec)
 
 
 # ── Scene viewset ─────────────────────────────────────────────────────────────
@@ -158,11 +54,26 @@ class SceneViewSet(viewsets.ModelViewSet):
     queryset = Scene.objects.all()
     serializer_class = SceneSerializer
 
+    def create(self, request, *args, **kwargs):
+        # Optional `folder`: file the new scene in one of the user's folders.
+        self._folder = None
+        folder_id = request.data.get('folder') or None
+        if folder_id:
+            from folders.services import FolderError, get_folder
+            try:
+                self._folder = get_folder(request.user, folder_id)
+            except FolderError as exc:
+                return Response({'error': str(exc)}, status=http_status.HTTP_400_BAD_REQUEST)
+        return super().create(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         scene = serializer.save(
             owner=self.request.user if self.request.user.is_authenticated else None,
         )
         _sync_package(scene)
+        if getattr(self, '_folder', None) is not None:
+            from folders.services import place
+            place(self._folder.owner, self._folder, [scene])
 
     def perform_update(self, serializer):
         scene = serializer.save()
@@ -308,7 +219,7 @@ class SceneViewSet(viewsets.ModelViewSet):
         run_record.finished_at = timezone.now()
         run_record.save()
 
-        new_resources = _scan_new_resources(scene, request.user)
+        new_resources = _scan_new_resources(scene, request.user, run=run_record)
         return Response({**result, 'run_id': str(run_record.id), 'new_resources': new_resources})
 
     @action(detail=True, methods=['post'], url_path='run/stream')
@@ -372,7 +283,7 @@ class SceneViewSet(viewsets.ModelViewSet):
                         SceneRun.Status.DONE if rc == 0 else SceneRun.Status.FAILED
                     )
                 run_record.save()
-                _scan_new_resources(scene, user)
+                _scan_new_resources(scene, user, run=run_record)
 
         return StreamingHttpResponse(generate(), content_type='text/plain; charset=utf-8')
 

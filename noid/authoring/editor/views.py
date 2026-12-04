@@ -69,17 +69,19 @@ def _lookup_scene_dir(scene_obj) -> Path | None:
     return None
 
 
-def _scan_new_resources(scene_obj, user) -> None:
+def _scan_new_resources(scene_obj, user, run=None, started_at=None, spec=None) -> None:
     """Register any files a Play run wrote to scene_obj's data/ dir as Resources.
 
     Reuses the scanner shared with the Processing-Machine run path so both
-    execution routes keep the Resources view in sync with what's on disk.
+    execution routes keep the Resources view in sync with what's on disk and
+    record the same provenance (resources/provenance.py). `spec` is the spec
+    that ran, which may hold unsaved edits.
     """
     if scene_obj is None:
         return
     try:
-        from scenes.views import _scan_new_resources as scan
-        scan(scene_obj, user)
+        from resources.provenance import register_run_outputs
+        register_run_outputs(scene_obj, user, run=run, started_at=started_at, spec=spec)
     except Exception:
         pass
 
@@ -168,8 +170,9 @@ class PlayView(TokenRequiredMixin, View):
         scene_dir = _lookup_scene_dir(scene_obj)
         catalog, _ = _load_enabled_modules()
         timeout = _resolve_timeout(scene.get('timeout'))
+        started_at = timezone.now()
         result = run_scene(_inject_namespaces(scene, scene_dir), catalog, timeout=timeout, scene_dir=scene_dir)
-        _scan_new_resources(scene_obj, request.user)
+        _scan_new_resources(scene_obj, request.user, started_at=started_at, spec=scene)
         return JsonResponse(result)
 
 
@@ -238,6 +241,6 @@ class PlayStreamView(TokenRequiredMixin, View):
                 if run.status == SceneRun.Status.RUNNING:
                     run.status = SceneRun.Status.DONE if rc == 0 else SceneRun.Status.FAILED
                 run.save()
-                _scan_new_resources(scene_obj, user)
+                _scan_new_resources(scene_obj, user, run=run, spec=scene_spec)
 
         return StreamingHttpResponse(gen(), content_type='text/plain; charset=utf-8')

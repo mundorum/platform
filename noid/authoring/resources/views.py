@@ -1,5 +1,4 @@
 import csv
-import hashlib
 import io
 import json
 import mimetypes
@@ -8,6 +7,7 @@ import shutil
 from pathlib import Path
 
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import FileResponse, Http404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -15,6 +15,7 @@ from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.response import Response
 
 from .models import Resource
+from .provenance import detect_type, file_sha256, record_app_write, record_upload
 from .serializers import ResourceSerializer
 
 # ── helpers ───────────────────────────────────────────────────────────────────
@@ -44,29 +45,8 @@ def _normalize_slug(name: str) -> str:
     return s.strip('-/')
 
 
-def _detect_type(mime: str, ext: str) -> str:
-    ext = ext.lower()
-    if ext == '.pdf' or mime == 'application/pdf':
-        return Resource.TYPE_PDF
-    if mime.startswith('image/'):
-        return Resource.TYPE_IMAGE
-    if ext in ('.csv', '.tsv') or mime in ('text/csv', 'application/vnd.ms-excel'):
-        return Resource.TYPE_CSV
-    if ext == '.py' or mime in ('text/x-python', 'application/x-python'):
-        return Resource.TYPE_PYTHON
-    if ext in ('.html', '.htm') or mime == 'text/html':
-        return Resource.TYPE_HTML_APP
-    if mime.startswith('text/') or ext in ('.txt', '.md', '.rst'):
-        return Resource.TYPE_TEXT
-    return Resource.TYPE_OTHER
-
-
-def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, 'rb') as fh:
-        for chunk in iter(lambda: fh.read(65536), b''):
-            h.update(chunk)
-    return h.hexdigest()
+_detect_type = detect_type
+_sha256 = file_sha256
 
 
 def _shared_root() -> Path:
@@ -84,7 +64,7 @@ def _storage_path(scope: str, slug: str, ext: str, scene_id=None) -> Path:
 # ── viewset ───────────────────────────────────────────────────────────────────
 
 class ResourceViewSet(viewsets.ModelViewSet):
-    queryset = Resource.objects.select_related('created_by').all()
+    queryset = Resource.objects.select_related('created_by', 'source_scene').all()
     serializer_class = ResourceSerializer
     parser_classes = [MultiPartParser, JSONParser]
 
@@ -108,6 +88,12 @@ class ResourceViewSet(viewsets.ModelViewSet):
             qs = qs.filter(tags__contains=[tag])
         if search:
             qs = qs.filter(slug__icontains=search) | qs.filter(display_name__icontains=search)
+        origin = p.get('origin')
+        if origin:
+            qs = qs.filter(origin=origin)
+        source_scene = p.get('source_scene')
+        if source_scene:
+            qs = qs.filter(source_scene_id=source_scene)
         return qs
 
     # ── upload ────────────────────────────────────────────────────────────────
@@ -180,7 +166,17 @@ class ResourceViewSet(viewsets.ModelViewSet):
                 dest.unlink(missing_ok=True)
                 return Response({'error': f'Scene {scene_id!r} not found'}, status=404)
 
-        resource = Resource.objects.create(
+        folder = None
+        folder_id = request.data.get('folder') or None
+        if folder_id:
+            from folders.services import FolderError, get_folder
+            try:
+                folder = get_folder(request.user, folder_id)
+            except FolderError as exc:
+                dest.unlink(missing_ok=True)
+                return Response({'error': str(exc)}, status=400)
+
+        resource = Resource(
             slug=slug,
             extension=ext,
             scope=scope,
@@ -195,6 +191,11 @@ class ResourceViewSet(viewsets.ModelViewSet):
             sha256=checksum,
             created_by=request.user if request.user.is_authenticated else None,
         )
+        record_upload(resource, request.user, original_name)
+        resource.save()
+        if folder is not None:
+            from folders.services import place
+            place(folder.owner, folder, [resource])
 
         return Response(ResourceSerializer(resource).data, status=status.HTTP_201_CREATED)
 
@@ -332,14 +333,18 @@ class ResourceViewSet(viewsets.ModelViewSet):
 
         scene_id = data.get('scene_id') or None
         scene_obj = None
-        if scope == Resource.SCOPE_SCENE:
-            if not scene_id:
-                return Response({'error': 'scene_id required for scope=scene'}, status=400)
+        if scope == Resource.SCOPE_SCENE and not scene_id:
+            return Response({'error': 'scene_id required for scope=scene'}, status=400)
+        if scene_id:
+            # For scope=scene this is where the file goes; for scope=shared it
+            # only records which scene's app wrote it (provenance).
             from scenes.models import Scene
             try:
                 scene_obj = Scene.objects.get(pk=scene_id)
-            except Scene.DoesNotExist:
-                return Response({'error': f'Scene {scene_id!r} not found'}, status=404)
+            except (Scene.DoesNotExist, ValueError, DjangoValidationError):
+                if scope == Resource.SCOPE_SCENE:
+                    return Response({'error': f'Scene {scene_id!r} not found'}, status=404)
+        app_address = str(data.get('app_address', '') or '')[:500]
 
         columns = data.get('columns')
         if not isinstance(columns, list) or not columns:
@@ -401,7 +406,7 @@ class ResourceViewSet(viewsets.ModelViewSet):
             scope=scope,
             slug=name,
             extension='.csv',
-            scene=scene_obj,
+            scene=scene_obj if scope == Resource.SCOPE_SCENE else None,
             defaults={
                 'display_name': display_name,
                 'resource_type': Resource.TYPE_CSV,
@@ -412,6 +417,11 @@ class ResourceViewSet(viewsets.ModelViewSet):
                 'created_by': request.user if request.user.is_authenticated else None,
             },
         )
+        record_app_write(resource, request.user, scene=scene_obj, app_address=app_address)
+        resource.save(update_fields=['origin', 'source_scene', 'source_run', 'provenance'])
+        if _created and scene_obj is not None and request.user.is_authenticated:
+            from folders.services import file_next_to_scene
+            file_next_to_scene(request.user, scene_obj, [resource])
 
         return Response(ResourceSerializer(resource).data, status=200)
 

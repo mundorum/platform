@@ -4,6 +4,8 @@ from pathlib import Path
 from django.http import FileResponse
 from django.urls import include, path
 
+from folders.urls import folder_patterns, manage_patterns
+
 
 def editor_html(_request):
     html = Path(__file__).resolve().parent / 'static' / 'editor.html'
@@ -18,6 +20,8 @@ api_patterns = [
     path('scenes/', include('scenes.urls')),
     path('libraries/', include('libraries.urls')),
     path('resources/', include('resources.urls')),
+    path('folders/', include(folder_patterns)),
+    path('manage/', include(manage_patterns)),
 ]
 
 urlpatterns = [

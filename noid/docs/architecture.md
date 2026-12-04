@@ -9,7 +9,7 @@ Docker images that communicate over HTTPS.
 
 > **Shared server.** The Authoring Machine is no longer a Django project of
 > its own: noid's authoring apps (`scenes`, `editor`, `libraries`,
-> `resources`) run inside the platform's shared Django server (`server/`),
+> `resources`, `folders`) run inside the platform's shared Django server (`server/`),
 > mounted at `/noid/`, next to VP Studio (`/vp/`). Sign-in (`accounts`) moved
 > to the shared server. See [the platform architecture](../../docs/architecture.md).
 > The Processing Machine is unchanged.

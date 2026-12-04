@@ -15,9 +15,9 @@ class SceneSerializer(serializers.ModelSerializer):
         model = Scene
         fields = [
             'id', 'title', 'spec', 'layout', 'package_dir',
-            'is_public', 'owner_name', 'created_at', 'updated_at',
+            'is_public', 'owner', 'owner_name', 'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'package_dir', 'owner_name', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'package_dir', 'owner', 'owner_name', 'created_at', 'updated_at']
 
 
 class SceneRunSerializer(serializers.ModelSerializer):

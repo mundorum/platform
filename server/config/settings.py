@@ -109,6 +109,7 @@ INSTALLED_APPS = [
     'scenes',
     'libraries',
     'resources',
+    'folders',
     # vp (vp/server/)
     'vp_studio',
 ]

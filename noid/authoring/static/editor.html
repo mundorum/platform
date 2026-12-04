@@ -32,6 +32,7 @@
   --c-node-header:   #f0e8de;
   --c-port-pub:      #7a3e1a;
   --c-port-sub:      #1a3a5a;
+  --c-danger:        #c0392b;
   --font-ui:         'Outfit', sans-serif;
   --font-doc:        'Lora', serif;
   --font-mono:       'JetBrains Mono', monospace;
@@ -52,6 +53,7 @@
     --c-node-header:   #2a1e14;
     --c-port-pub:      #d08050;
     --c-port-sub:      #88b8e0;
+    --c-danger:        #e0705a;
   }
 }
 
@@ -976,6 +978,7 @@ select.prop-val { padding: 3px 4px; }
 .res-act-btn:hover        { color: var(--c-accent); border-color: var(--c-accent); }
 .res-act-btn.danger:hover { color: #c0392b; border-color: #c0392b; }
 .res-act-btn.copied       { color: #2e7d32; border-color: #2e7d32; }
+.res-act-btn.on           { color: var(--c-accent); border-color: var(--c-accent); background: var(--c-accent-light); }
 .res-empty { padding: 36px 0; text-align: center; font-size: 13px; color: var(--c-muted); font-style: italic; }
 .upload-drop {
   border: 1.5px dashed var(--c-border-strong);
@@ -1964,6 +1967,188 @@ select.prop-val { padding: 3px 4px; }
 .view-csv-cell-markdown pre { background: var(--c-accent-light); padding: 8px 10px; border-radius: 4px; overflow-x: auto; }
 .view-csv-cell-markdown code { font-family: var(--font-mono); font-size: 0.9em; }
 .view-csv-cell-markdown a { color: var(--c-accent); }
+
+/* ── Virtual folders (Scenes, Resources, Manage) ── */
+.fv-layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.fv-side {
+  border: 0.5px solid var(--c-border);
+  border-radius: 7px;
+  background: var(--c-bg);
+  padding: 6px;
+  position: sticky;
+  top: 0;
+  max-height: 64vh;
+  overflow-y: auto;
+}
+.fv-side::-webkit-scrollbar, .fv-main::-webkit-scrollbar { width: 5px; }
+.fv-side::-webkit-scrollbar-thumb { background: var(--c-border-strong); border-radius: 3px; }
+.fv-side-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--c-muted);
+}
+.fv-side-head span { flex: 1; }
+.fv-icon-btn {
+  background: none;
+  border: none;
+  color: var(--c-muted);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1;
+}
+.fv-icon-btn:hover { color: var(--c-accent); }
+.fv-icon-btn.danger:hover { color: var(--c-danger); }
+.fv-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  color: var(--c-text);
+  cursor: pointer;
+  border: 0.5px solid transparent;
+  user-select: none;
+}
+.fv-row i.ti { color: var(--c-muted); font-size: 14px; flex-shrink: 0; }
+.fv-row .fv-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fv-row .fv-row-actions { display: none; gap: 0; }
+.fv-row:hover { background: var(--c-surface); }
+.fv-row:hover .fv-row-actions { display: flex; }
+.fv-row.active { background: var(--c-accent-light); color: var(--c-accent); }
+.fv-row.active i.ti { color: var(--c-accent); }
+.fv-row.drop { border-color: var(--c-accent); border-style: dashed; background: var(--c-accent-light); }
+.fv-row .fv-count { font-size: 10.5px; color: var(--c-muted); }
+.fv-sep { height: 0.5px; background: var(--c-border); margin: 6px 2px; }
+.fv-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.fv-crumb {
+  font-size: 12px;
+  color: var(--c-muted);
+  flex: 1;
+  min-width: 120px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fv-crumb strong { color: var(--c-text); font-weight: 500; }
+.res-row[draggable="true"] { cursor: grab; }
+.res-row.picked { border-color: var(--c-accent); background: var(--c-accent-light); }
+.fv-check { accent-color: var(--c-accent); flex-shrink: 0; }
+.fv-move {
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  max-width: 130px;
+  padding: 3px 4px;
+  background: var(--c-bg);
+  border: 0.5px solid var(--c-border-strong);
+  border-radius: 5px;
+  color: var(--c-muted);
+  cursor: pointer;
+}
+.fv-move:focus { outline: none; border-color: var(--c-accent); }
+.fv-folder-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--c-tag-place-bg);
+  color: var(--c-tag-place);
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+}
+.fv-owner-pill {
+  background: var(--c-tag-char-bg);
+  color: var(--c-tag-char);
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+}
+.fv-bulk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  border-radius: 7px;
+  background: var(--c-accent-light);
+  color: var(--c-accent);
+  font-size: 12px;
+}
+.fv-bulk .fv-move { max-width: 220px; }
+.fv-section-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--c-muted);
+  margin: 12px 0 6px;
+}
+.fv-section-label:first-child { margin-top: 0; }
+.fv-note { font-size: 11.5px; color: var(--c-muted); font-style: italic; margin-top: 8px; }
+
+/* provenance line + details under a resource */
+.res-prov {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--c-tag-trans);
+  margin-top: 2px;
+  min-width: 0;
+}
+.res-prov span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.res-prov i.ti { font-size: 12px; flex-shrink: 0; }
+.res-prov-link {
+  background: none; border: none; padding: 0; cursor: pointer;
+  font: inherit; color: var(--c-accent); text-decoration: underline;
+  text-decoration-thickness: 0.5px; text-underline-offset: 2px;
+}
+.res-prov-details {
+  margin: -2px 0 4px 42px;
+  padding: 8px 10px;
+  border-left: 1.5px solid var(--c-tag-trans-bg);
+  font-size: 11px;
+  color: var(--c-muted);
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 12px;
+}
+.res-prov-details dt { font-weight: 500; color: var(--c-text); }
+.res-prov-details dd { margin: 0; font-family: var(--font-mono); font-size: 10.5px; overflow-wrap: anywhere; }
+.res-prov-details .res-prov-hist { grid-column: 1 / -1; margin-top: 4px; }
+.res-prov-details .res-prov-hist div { font-family: var(--font-mono); font-size: 10.5px; }
+
+/* topbar: whose scene is open */
+.tb-owner-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--c-tag-char-bg);
+  color: var(--c-tag-char);
+  white-space: nowrap;
+}
 </style>
 </head>
 <body>
@@ -1982,7 +2167,7 @@ select.prop-val { padding: 3px 4px; }
 
   <!-- Resources modal -->
   <div class="modal-backdrop" v-if="showResources">
-    <div class="modal-card" style="width:min(800px,96vw)">
+    <div class="modal-card" style="width:min(960px,96vw)">
       <div class="modal-header">
         <div class="modal-title"><i class="ti ti-files"></i> Resources</div>
         <button class="modal-close" @click="showResources=false"><i class="ti ti-x"></i></button>
@@ -2002,58 +2187,114 @@ select.prop-val { padding: 3px 4px; }
         <!-- ── Browse tab ─────────────────────────────────────────────── -->
         <template v-if="resTab==='browse'">
           <div class="res-filter-row">
+            <!-- every resource, or my virtual folders -->
+            <div class="res-chip-group">
+              <button class="res-chip" :class="{active:resView==='all'}" @click="setResView('all')">
+                <i class="ti ti-list"></i> All resources
+              </button>
+              <button class="res-chip" :class="{active:resView==='folders'}" @click="setResView('folders')">
+                <i class="ti ti-folders"></i> My folders
+              </button>
+            </div>
             <!-- scope chips -->
             <div class="res-chip-group">
               <button class="res-chip" :class="{active:resFilterScope==null}"
-                @click="resFilterScope=null;fetchResources()">All</button>
+                @click="resFilterScope=null;refreshResBrowse()">All</button>
               <button class="res-chip" :class="{active:resFilterScope==='shared'}"
-                @click="resFilterScope='shared';fetchResources()">Shared</button>
+                @click="resFilterScope='shared';refreshResBrowse()">Shared</button>
               <button class="res-chip" :class="{active:resFilterScope==='scene'}"
-                @click="resFilterScope='scene';fetchResources()">Scene</button>
+                @click="resFilterScope='scene';refreshResBrowse()">Scene</button>
             </div>
             <!-- type chips -->
             <div class="res-chip-group">
               <button v-for="t in resTypes" :key="t.v" class="res-chip"
                 :class="{active:resFilterType===t.v}"
-                @click="resFilterType=(resFilterType===t.v?null:t.v);fetchResources()">
+                @click="resFilterType=(resFilterType===t.v?null:t.v);refreshResBrowse()">
                 [[ t.l ]]
               </button>
             </div>
             <!-- search -->
             <input class="res-search" v-model="resSearch"
               placeholder="search by name or slug…"
-              @input="fetchResources()">
+              @input="refreshResBrowse()">
           </div>
 
-          <div v-if="resLoading" class="res-empty">Loading…</div>
-          <div v-else-if="resources.length===0" class="res-empty">No resources found.</div>
-          <div v-else class="res-grid">
-            <div v-for="r in resources" :key="r.id" class="res-row">
-              <div class="res-icon" :class="r.resource_type">
-                <i class="ti" :class="resTypeIcon(r.resource_type)"></i>
+          <div :class="{'fv-layout': resView==='folders'}">
+            <folder-tree v-if="resView==='folders'" :fv="resFv" title="My folders" all-label="All my resources"
+              @select="resFv.picked={};loadFolderItems(resFv)"
+              @changed="refreshFolderView(resFv)"
+              @drop-items="(folder, payload) => moveItems(resFv, folder, payload)"></folder-tree>
+            <div class="fv-main">
+              <div v-if="resView==='folders' && folderCrumb(resFv).length" class="fv-crumb" style="margin-bottom:8px">
+                <i class="ti ti-folder"></i> <strong>[[ folderCrumb(resFv).join(' / ') ]]</strong>
               </div>
-              <div class="res-info">
-                <div class="res-name">[[ r.display_name ]]</div>
-                <div class="res-addr">[[ r.address ]]</div>
-                <div class="res-meta">
-                  <span>[[ r.size_human ]]</span>
-                  <span>[[ r.scope ]]</span>
-                  <span v-for="tag in r.tags" :key="tag" class="res-tag-pill">[[ tag ]]</span>
-                </div>
+              <div v-if="resLoading || (resView==='folders' && resFv.loading)" class="res-empty">Loading…</div>
+              <div v-else-if="resRows.length===0" class="res-empty">
+                <template v-if="resView==='folders' && isFolderSel(resFv.sel)">No resources in this folder.</template>
+                <template v-else>No resources found.</template>
               </div>
-              <div class="res-actions">
-                <button class="res-act-btn" :class="{copied:resCopiedId===r.id}"
-                  :title="resCopiedId===r.id ? 'Copied!' : 'Copy address'"
-                  @click="copyAddress(r)">
-                  <i class="ti" :class="resCopiedId===r.id ? 'ti-check' : 'ti-copy'"></i>
-                </button>
-                <button class="res-act-btn" title="Download" @click="downloadResource(r)">
-                  <i class="ti ti-download"></i>
-                </button>
-                <button class="res-act-btn danger" title="Delete" @click="deleteResource(r)">
-                  <i class="ti ti-trash"></i>
-                </button>
+              <div v-else class="res-grid">
+                <template v-for="r in resRows" :key="r.id">
+                  <div class="res-row" :draggable="resView==='folders' ? 'true' : 'false'"
+                    @dragstart="resView==='folders' && dragItems($event, resFv, {kind:'resource', id:r.id})">
+                    <div class="res-icon" :class="r.resource_type">
+                      <i class="ti" :class="resTypeIcon(r.resource_type)"></i>
+                    </div>
+                    <div class="res-info">
+                      <div class="res-name">[[ r.display_name ]]</div>
+                      <div class="res-addr">[[ r.address ]]</div>
+                      <div class="res-meta">
+                        <span>[[ r.size_human ]]</span>
+                        <span>[[ r.scope ]]</span>
+                        <span v-if="resView==='all' && r.created_by_name">[[ r.created_by_name ]]</span>
+                        <span v-if="resView==='folders' && resFv.sel==='all' && r.folder_path && r.folder_path.length" class="fv-folder-pill"><i class="ti ti-folder"></i>[[ r.folder_path.join(' / ') ]]</span>
+                        <span v-for="tag in r.tags" :key="tag" class="res-tag-pill">[[ tag ]]</span>
+                      </div>
+                      <div class="res-prov" v-if="provSummary(r)">
+                        <i class="ti" :class="provIcon(r)"></i>
+                        <span :title="provSummary(r)">[[ provSummary(r) ]]</span>
+                        <button v-if="r.source_scene" class="res-prov-link" title="Open the scene that produced this resource"
+                          @click="openSourceScene(r)">open scene</button>
+                      </div>
+                    </div>
+                    <div class="res-actions">
+                      <select class="fv-move" title="File in one of my folders" v-if="resFv.folders.length"
+                        @change="onMoveSelect(resFv, $event, {kind:'resource', id:r.id})">
+                        <option value="">[[ resView==='folders' ? 'Move to…' : 'File in…' ]]</option>
+                        <option v-if="resView==='folders' && r.folder" value="__unfiled">— no folder —</option>
+                        <option v-for="f in folderOptions(resFv)" :key="f.id" :value="f.id" :disabled="f.id===r.folder">[[ f.path.join(' / ') ]]</option>
+                      </select>
+                      <button class="res-act-btn" :class="{on:resProvOpen===r.id}" title="Provenance details"
+                        @click="resProvOpen = resProvOpen===r.id ? null : r.id">
+                        <i class="ti ti-route"></i>
+                      </button>
+                      <button class="res-act-btn" :class="{copied:resCopiedId===r.id}"
+                        :title="resCopiedId===r.id ? 'Copied!' : 'Copy address'"
+                        @click="copyAddress(r)">
+                        <i class="ti" :class="resCopiedId===r.id ? 'ti-check' : 'ti-copy'"></i>
+                      </button>
+                      <button class="res-act-btn" title="Download" @click="downloadResource(r)">
+                        <i class="ti ti-download"></i>
+                      </button>
+                      <button class="res-act-btn danger" title="Delete" @click="deleteResource(r)">
+                        <i class="ti ti-trash"></i>
+                      </button>
+                    </div>
+                  </div>
+                  <dl v-if="resProvOpen===r.id" class="res-prov-details">
+                    <template v-for="[k, v] in provDetails(r)" :key="k">
+                      <dt>[[ k ]]</dt><dd>[[ v ]]</dd>
+                    </template>
+                    <div v-if="provHistory(r).length" class="res-prov-hist">
+                      <dt>earlier versions</dt>
+                      <div v-for="(h, i) in provHistory(r)" :key="i">
+                        [[ fmtWhen(h.recorded_at) ]] · [[ h.kind ]][[ h.scene_title ? ' · ' + h.scene_title : '' ]][[ h.user ? ' · ' + h.user : '' ]]
+                      </div>
+                    </div>
+                  </dl>
+                </template>
               </div>
+              <div v-if="resView==='folders' && resFv.truncated" class="fv-note">Showing the 500 most recent; search to narrow down.</div>
             </div>
           </div>
           <div v-if="resStatus" class="res-status" :class="resStatusOk?'ok':'err'">[[ resStatus ]]</div>
@@ -2094,6 +2335,15 @@ select.prop-val { padding: 3px 4px; }
                   <option v-for="s in sceneList" :key="s.id" :value="s.id">[[ s.title ]]</option>
                 </select>
               </div>
+            </div>
+
+            <!-- virtual folder -->
+            <div class="upload-field" v-if="resFv.folders.length">
+              <label>Folder (optional, virtual: the address does not change)</label>
+              <select class="upload-input" v-model="resUpload.folder">
+                <option value="">— no folder —</option>
+                <option v-for="f in folderOptions(resFv)" :key="f.id" :value="f.id">[[ f.path.join(' / ') ]]</option>
+              </select>
             </div>
 
             <!-- slug + display name -->
@@ -2310,7 +2560,7 @@ select.prop-val { padding: 3px 4px; }
 
   <!-- Scenes modal -->
   <div class="modal-backdrop" v-if="showScenesModal">
-    <div class="modal-card">
+    <div class="modal-card" style="width:min(920px,96vw)">
       <div class="modal-header">
         <div class="modal-title"><i class="ti ti-layout-list"></i> Scenes</div>
         <button class="modal-close" @click="showScenesModal=false"><i class="ti ti-x"></i></button>
@@ -2325,41 +2575,73 @@ select.prop-val { padding: 3px 4px; }
           </button>
         </div>
 
-        <!-- My Scenes tab -->
+        <!-- My Scenes tab: the user's scenes in their virtual folders -->
         <template v-if="scenesTab==='my'">
-          <div style="margin-bottom:12px">
-            <button class="lib-add-btn" @click="newScene();showScenesModal=false">
-              <i class="ti ti-plus"></i> New Scene
-            </button>
-          </div>
-          <div v-if="myScenesLoading" class="lib-empty">Loading…</div>
-          <div v-else-if="myScenes.length===0" class="lib-empty">No saved scenes yet. Click <strong>New Scene</strong> or upload a JSON file.</div>
-          <div v-else class="res-grid">
-            <div v-for="s in myScenes" :key="s.id" class="res-row">
-              <div class="res-icon other"><i class="ti ti-topology-complex"></i></div>
-              <div class="res-info">
-                <div class="res-name">[[ s.title ]]</div>
-                <div class="res-meta">
-                  <span>[[ fmtDate(s.updated_at) ]]</span>
-                  <span v-if="s.id===savedSceneId" class="res-tag-pill">current</span>
-                  <span v-if="s.is_public" class="res-tag-pill" style="background:var(--c-tag-place-bg);color:var(--c-tag-place)">public</span>
+          <div class="fv-layout">
+            <folder-tree :fv="sceneFv" title="My folders" all-label="All my scenes"
+              @select="sceneFv.picked={};loadFolderItems(sceneFv)"
+              @changed="refreshFolderView(sceneFv)"
+              @drop-items="(folder, payload) => moveItems(sceneFv, folder, payload)"></folder-tree>
+            <div class="fv-main">
+              <div class="fv-toolbar">
+                <div class="fv-crumb">
+                  <template v-if="folderCrumb(sceneFv).length">
+                    <i class="ti ti-folder"></i> <strong>[[ folderCrumb(sceneFv).join(' / ') ]]</strong>
+                  </template>
+                  <template v-else>All my scenes</template>
+                </div>
+                <input class="res-search" style="flex:0 1 180px" v-model="sceneFv.search"
+                  placeholder="search titles…" @input="loadFolderItems(sceneFv)">
+                <button class="lib-add-btn" @click="newSceneHere"
+                  :title="isFolderSel(sceneFv.sel) ? 'New scene, saved in this folder' : 'New scene'">
+                  <i class="ti ti-plus"></i> New Scene
+                </button>
+              </div>
+              <div v-if="sceneFv.loading" class="lib-empty">Loading…</div>
+              <div v-else-if="sceneFv.scenes.length===0" class="lib-empty">
+                <template v-if="isFolderSel(sceneFv.sel)">This folder has no scenes. Drag scenes onto it in the folder list, or use their <i class="ti ti-folder-symlink"></i> menu.</template>
+                <template v-else-if="sceneFv.search">No scenes match.</template>
+                <template v-else>No saved scenes yet. Click <strong>New Scene</strong> or upload a JSON file.</template>
+              </div>
+              <div v-else class="res-grid">
+                <div v-for="s in sceneFv.scenes" :key="s.id" class="res-row" draggable="true"
+                  @dragstart="dragItems($event, sceneFv, s)">
+                  <div class="res-icon other"><i class="ti ti-topology-complex"></i></div>
+                  <div class="res-info">
+                    <div class="res-name">[[ s.title ]]</div>
+                    <div class="res-meta">
+                      <span>[[ fmtDate(s.updated_at) ]]</span>
+                      <span v-if="s.id===savedSceneId" class="res-tag-pill">current</span>
+                      <span v-if="s.is_public" class="res-tag-pill" style="background:var(--c-tag-place-bg);color:var(--c-tag-place)">public</span>
+                      <span v-if="!isMine(s)" class="fv-owner-pill" title="Someone else's public scene you filed">[[ s.owner_name ]]</span>
+                      <span v-if="sceneFv.sel==='all' && s.folder_path.length" class="fv-folder-pill"><i class="ti ti-folder"></i>[[ s.folder_path.join(' / ') ]]</span>
+                    </div>
+                  </div>
+                  <div class="res-actions">
+                    <select class="fv-move" title="Move to folder" @change="onMoveSelect(sceneFv, $event, s)">
+                      <option value="">Move to…</option>
+                      <option v-if="s.folder" value="__unfiled">— no folder —</option>
+                      <option v-for="f in folderOptions(sceneFv)" :key="f.id" :value="f.id" :disabled="f.id===s.folder">[[ f.path.join(' / ') ]]</option>
+                    </select>
+                    <button class="res-act-btn" :title="isMine(s) ? 'Open this scene' : 'Open a copy of this scene'" @click="openMySceneRow(s)">
+                      <i class="ti" :class="isMine(s) ? 'ti-folder-open' : 'ti-copy'"></i>
+                    </button>
+                    <template v-if="isMine(s)">
+                      <button class="res-act-btn" :title="s.is_public?'Make private':'Publish to gallery'" @click="togglePublish(s)">
+                        <i class="ti" :class="s.is_public?'ti-eye-off':'ti-world'"></i>
+                      </button>
+                      <button v-if="s.is_public" class="res-act-btn" :class="{copied:shareCopiedId===s.id}"
+                        :title="shareCopiedId===s.id ? 'Link copied!' : 'Copy share link'" @click="copyShareLink(s)">
+                        <i class="ti" :class="shareCopiedId===s.id ? 'ti-check' : 'ti-share-2'"></i>
+                      </button>
+                      <button class="res-act-btn danger" title="Delete" @click="deleteMyScene(s)">
+                        <i class="ti ti-trash"></i>
+                      </button>
+                    </template>
+                  </div>
                 </div>
               </div>
-              <div class="res-actions">
-                <button class="res-act-btn" title="Open this scene" @click="loadScene(s,true);showScenesModal=false">
-                  <i class="ti ti-folder-open"></i>
-                </button>
-                <button class="res-act-btn" :title="s.is_public?'Make private':'Publish to gallery'" @click="togglePublish(s)">
-                  <i class="ti" :class="s.is_public?'ti-eye-off':'ti-world'"></i>
-                </button>
-                <button v-if="s.is_public" class="res-act-btn" :class="{copied:shareCopiedId===s.id}"
-                  :title="shareCopiedId===s.id ? 'Link copied!' : 'Copy share link'" @click="copyShareLink(s)">
-                  <i class="ti" :class="shareCopiedId===s.id ? 'ti-check' : 'ti-share-2'"></i>
-                </button>
-                <button class="res-act-btn danger" title="Delete" @click="deleteMyScene(s)">
-                  <i class="ti ti-trash"></i>
-                </button>
-              </div>
+              <div v-if="sceneFv.truncated" class="fv-note">Showing the 500 most recent; search to narrow down.</div>
             </div>
           </div>
         </template>
@@ -2379,6 +2661,11 @@ select.prop-val { padding: 3px 4px; }
                 </div>
               </div>
               <div class="res-actions">
+                <select class="fv-move" title="File in one of my folders" v-if="sceneFv.folders.length"
+                  @change="onMoveSelect(sceneFv, $event, {kind:'scene', id:s.id})">
+                  <option value="">File in…</option>
+                  <option v-for="f in folderOptions(sceneFv)" :key="f.id" :value="f.id">[[ f.path.join(' / ') ]]</option>
+                </select>
                 <button class="res-act-btn" title="Open a copy of this scene" @click="loadScene(s,false);showScenesModal=false">
                   <i class="ti ti-copy"></i>
                 </button>
@@ -2398,10 +2685,172 @@ select.prop-val { padding: 3px 4px; }
     </div>
   </div>
 
+  <!-- Management tool (managers): every author's scenes and resources,
+       organized in the managed folders shared by all managers -->
+  <div class="modal-backdrop" v-if="showManage">
+    <div class="modal-card" style="width:min(1120px,96vw)">
+      <div class="modal-header">
+        <div class="modal-title"><i class="ti ti-building-warehouse"></i> Manage scenes &amp; resources</div>
+        <button class="modal-close" @click="showManage=false"><i class="ti ti-x"></i></button>
+      </div>
+      <div class="modal-body">
+        <div class="fv-layout" style="grid-template-columns:230px minmax(0,1fr)">
+          <div>
+            <folder-tree :fv="mgrFv" title="Managed folders" all-label="Everything"
+              @select="mgrFv.picked={};loadFolderItems(mgrFv)"
+              @changed="refreshFolderView(mgrFv)"
+              @drop-items="(folder, payload) => moveItems(mgrFv, folder, payload)"></folder-tree>
+            <div class="fv-side" style="margin-top:10px;position:static">
+              <div class="fv-side-head"><span>Authors</span></div>
+              <div class="fv-row" :class="{active: !mgrFv.author}" @click="setManageAuthor(null)">
+                <i class="ti ti-users"></i><span class="fv-name">All authors</span>
+              </div>
+              <div v-for="a in manageAuthors" :key="a.id" class="fv-row"
+                :class="{active: mgrFv.author===a.id}" :title="a.email" @click="setManageAuthor(a.id)">
+                <i class="ti" :class="a.role==='manager' ? 'ti-user-star' : 'ti-user'"></i>
+                <span class="fv-name">[[ a.name ]]</span>
+                <span class="fv-count" :title="`${a.scene_count} scenes · ${a.resource_count} resources`">[[ a.scene_count ]] · [[ a.resource_count ]]</span>
+              </div>
+            </div>
+          </div>
+          <div class="fv-main">
+            <div class="fv-toolbar">
+              <div class="fv-crumb">
+                <template v-if="folderCrumb(mgrFv).length"><i class="ti ti-folder"></i> <strong>[[ folderCrumb(mgrFv).join(' / ') ]]</strong></template>
+                <template v-else>Everything</template>
+                <template v-if="mgrFv.author"> · by <strong>[[ manageAuthorName() ]]</strong></template>
+              </div>
+              <div class="res-chip-group">
+                <button class="res-chip" :class="{active:!mgrFv.kind}" @click="setManageKind(null)">All</button>
+                <button class="res-chip" :class="{active:mgrFv.kind==='scene'}" @click="setManageKind('scene')">Scenes</button>
+                <button class="res-chip" :class="{active:mgrFv.kind==='resource'}" @click="setManageKind('resource')">Resources</button>
+              </div>
+              <input class="res-search" style="flex:0 1 200px" v-model="mgrFv.search"
+                placeholder="search…" @input="mgrFv.picked={};loadFolderItems(mgrFv)">
+            </div>
+
+            <div class="fv-bulk" v-if="pickedCount(mgrFv)">
+              <i class="ti ti-checks"></i>
+              <span style="flex:1">[[ pickedCount(mgrFv) ]] selected — drag them onto a folder, or</span>
+              <select class="fv-move" @change="onMoveSelect(mgrFv, $event)">
+                <option value="">Move to…</option>
+                <option value="__unfiled">— no folder —</option>
+                <option v-for="f in folderOptions(mgrFv)" :key="f.id" :value="f.id">[[ f.path.join(' / ') ]]</option>
+              </select>
+              <button class="fv-icon-btn" title="Clear selection" @click="mgrFv.picked={}"><i class="ti ti-x"></i></button>
+            </div>
+
+            <div v-if="mgrFv.loading" class="lib-empty">Loading…</div>
+            <div v-else-if="!mgrFv.scenes.length && !mgrFv.resources.length" class="lib-empty">Nothing here.</div>
+            <template v-else>
+              <div style="display:flex;justify-content:flex-end;margin-bottom:4px">
+                <button class="res-chip" @click="toggleAllPicked(mgrFv)"><i class="ti ti-checkbox"></i> Select all / none</button>
+              </div>
+
+              <div class="fv-section-label" v-if="mgrFv.scenes.length">Scenes · [[ mgrFv.scenes.length ]]</div>
+              <div class="res-grid">
+                <div v-for="s in mgrFv.scenes" :key="s.id" class="res-row" draggable="true"
+                  :class="{picked: mgrFv.picked['scene:'+s.id]}"
+                  @dragstart="dragItems($event, mgrFv, s)">
+                  <input type="checkbox" class="fv-check" v-model="mgrFv.picked['scene:'+s.id]">
+                  <div class="res-icon other"><i class="ti ti-topology-complex"></i></div>
+                  <div class="res-info">
+                    <div class="res-name">[[ s.title ]]</div>
+                    <div class="res-meta">
+                      <span class="fv-owner-pill">[[ s.owner_name || 'no owner' ]]</span>
+                      <span>[[ fmtDate(s.updated_at) ]]</span>
+                      <span v-if="s.is_public" class="res-tag-pill" style="background:var(--c-tag-place-bg);color:var(--c-tag-place)">public</span>
+                      <span v-if="s.folder_path.length" class="fv-folder-pill"><i class="ti ti-folder"></i>[[ s.folder_path.join(' / ') ]]</span>
+                    </div>
+                  </div>
+                  <div class="res-actions">
+                    <select class="fv-move" title="Move to folder" @change="onMoveSelect(mgrFv, $event, s)">
+                      <option value="">Move to…</option>
+                      <option v-if="s.folder" value="__unfiled">— no folder —</option>
+                      <option v-for="f in folderOptions(mgrFv)" :key="f.id" :value="f.id" :disabled="f.id===s.folder">[[ f.path.join(' / ') ]]</option>
+                    </select>
+                    <button class="res-act-btn" title="Open this scene (Save updates the author's scene)" @click="openManagedScene(s, true)">
+                      <i class="ti ti-folder-open"></i>
+                    </button>
+                    <button class="res-act-btn" title="Open a copy (Save creates a new scene of yours)" @click="openManagedScene(s, false)">
+                      <i class="ti ti-copy"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="fv-section-label" v-if="mgrFv.resources.length">Resources · [[ mgrFv.resources.length ]]</div>
+              <div class="res-grid">
+                <template v-for="r in mgrFv.resources" :key="r.id">
+                  <div class="res-row" draggable="true"
+                    :class="{picked: mgrFv.picked['resource:'+r.id]}"
+                    @dragstart="dragItems($event, mgrFv, r)">
+                    <input type="checkbox" class="fv-check" v-model="mgrFv.picked['resource:'+r.id]">
+                    <div class="res-icon" :class="r.resource_type">
+                      <i class="ti" :class="resTypeIcon(r.resource_type)"></i>
+                    </div>
+                    <div class="res-info">
+                      <div class="res-name">[[ r.display_name ]]</div>
+                      <div class="res-addr">[[ r.address ]]</div>
+                      <div class="res-meta">
+                        <span class="fv-owner-pill">[[ r.owner_name || 'no owner' ]]</span>
+                        <span>[[ r.size_human ]]</span>
+                        <span v-if="r.folder_path.length" class="fv-folder-pill"><i class="ti ti-folder"></i>[[ r.folder_path.join(' / ') ]]</span>
+                      </div>
+                      <div class="res-prov" v-if="provSummary(r)">
+                        <i class="ti" :class="provIcon(r)"></i>
+                        <span :title="provSummary(r)">[[ provSummary(r) ]]</span>
+                        <button v-if="r.source_scene" class="res-prov-link" @click="openSourceScene(r)">open scene</button>
+                      </div>
+                    </div>
+                    <div class="res-actions">
+                      <select class="fv-move" title="Move to folder" @change="onMoveSelect(mgrFv, $event, r)">
+                        <option value="">Move to…</option>
+                        <option v-if="r.folder" value="__unfiled">— no folder —</option>
+                        <option v-for="f in folderOptions(mgrFv)" :key="f.id" :value="f.id" :disabled="f.id===r.folder">[[ f.path.join(' / ') ]]</option>
+                      </select>
+                      <button class="res-act-btn" :class="{on:resProvOpen===r.id}" title="Provenance details"
+                        @click="resProvOpen = resProvOpen===r.id ? null : r.id">
+                        <i class="ti ti-route"></i>
+                      </button>
+                      <button class="res-act-btn" :class="{copied:resCopiedId===r.id}"
+                        :title="resCopiedId===r.id ? 'Copied!' : 'Copy address'" @click="copyAddress(r)">
+                        <i class="ti" :class="resCopiedId===r.id ? 'ti-check' : 'ti-copy'"></i>
+                      </button>
+                      <button class="res-act-btn" title="Download" @click="downloadResource(r)">
+                        <i class="ti ti-download"></i>
+                      </button>
+                    </div>
+                  </div>
+                  <dl v-if="resProvOpen===r.id" class="res-prov-details">
+                    <template v-for="[k, v] in provDetails(r)" :key="k">
+                      <dt>[[ k ]]</dt><dd>[[ v ]]</dd>
+                    </template>
+                    <div v-if="provHistory(r).length" class="res-prov-hist">
+                      <dt>earlier versions</dt>
+                      <div v-for="(h, i) in provHistory(r)" :key="i">
+                        [[ fmtWhen(h.recorded_at) ]] · [[ h.kind ]][[ h.scene_title ? ' · ' + h.scene_title : '' ]][[ h.user ? ' · ' + h.user : '' ]]
+                      </div>
+                    </div>
+                  </dl>
+                </template>
+              </div>
+              <div v-if="mgrFv.truncated" class="fv-note">Showing the 500 most recent of each kind; filter or search to narrow down.</div>
+            </template>
+            <div class="fv-note">Managed folders are shared by all managers and are separate from each author's own folders: filing here never changes how authors organize their work.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Topbar -->
   <header id="topbar">
     <div id="logo"><i class="ti ti-topology-complex"></i> noid</div>
     <input id="filename-input" type="text" v-model="scene.title" placeholder="Scene name" spellcheck="false">
+    <span v-if="currentSceneOwner" class="tb-owner-pill" :title="`You are editing ${currentSceneOwner}'s scene: Save updates it.`">
+      <i class="ti ti-user"></i> [[ currentSceneOwner ]]
+    </span>
     <button class="tb-btn ghost" @click="saveCurrentScene" :disabled="scenesSaving || !auth.token" title="Save scene to database">
       <i class="ti ti-loader-2" v-if="scenesSaving"></i>
       <i class="ti ti-device-floppy" v-else></i>
@@ -2414,6 +2863,7 @@ select.prop-val { padding: 3px 4px; }
     <button class="tb-btn ghost" @click="downloadScene"><i class="ti ti-download"></i> Download</button>
     <button class="tb-btn ghost" @click="openResources"><i class="ti ti-files"></i> Resources</button>
     <button class="tb-btn ghost" @click="openLibraries"><i class="ti ti-packages"></i> Libraries</button>
+    <button class="tb-btn ghost" v-if="isManager" @click="openManage" title="All authors' scenes and resources"><i class="ti ti-building-warehouse"></i> Manage</button>
     <button class="tb-btn ghost" @click="openMonitor">
       <i class="ti ti-activity"></i> Runs
       <span class="runs-badge" v-if="activeRunCount > 0">[[ activeRunCount ]]</span>
@@ -3592,7 +4042,7 @@ select.prop-val { padding: 3px 4px; }
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
 <script>
-const { createApp, ref, reactive, computed, watch, nextTick, onMounted } = Vue;
+const { createApp, ref, reactive, computed, watch, nextTick, onMounted, provide, inject } = Vue;
 
 /* ──────────────────────────────────────────────────────────────────
    Constants
@@ -3700,9 +4150,170 @@ function autoPos(idx) {
 }
 
 /* ──────────────────────────────────────────────────────────────────
+   Virtual folders
+   A "folder view" (fv, made by makeFolderView in setup()) holds one
+   panel's state: its space ('mine' | 'managed'), the selected node
+   (fv.sel: 'all' | 'unfiled' | folder id), the flat folder list and the
+   listed items. <folder-tree> draws the tree, edits folders, and accepts
+   dropped items (application/x-noid-items) and folders
+   (application/x-noid-folder). Folders never move files on disk.
+────────────────────────────────────────────────────────────────── */
+const ITEMS_MIME  = 'application/x-noid-items';
+const FOLDER_MIME = 'application/x-noid-folder';
+
+function isFolderSel(sel) { return sel !== 'all' && sel !== 'unfiled' && sel != null; }
+
+/* Flatten a folder list into depth-first rows: [{ folder, depth }]. */
+function folderRows(folders) {
+  const kids = {};
+  folders.forEach(f => { (kids[f.parent || ''] ||= []).push(f); });
+  Object.values(kids).forEach(list => list.sort((a, b) => a.name.localeCompare(b.name)));
+  const rows = [];
+  const walk = (parent, depth) => (kids[parent] || []).forEach(f => {
+    rows.push({ folder: f, depth });
+    walk(f.id, depth + 1);
+  });
+  walk('', 0);
+  return rows;
+}
+
+const FolderTree = {
+  name: 'FolderTree',
+  delimiters: ['[[', ']]'],
+  props: {
+    fv:        { type: Object, required: true },
+    title:     { type: String, default: 'Folders' },
+    allLabel:  { type: String, default: 'All' },
+  },
+  emits: ['select', 'changed', 'drop-items'],
+  setup(props, { emit }) {
+    const api = inject('noidApi');
+    const dropKey = ref(null);
+    const rows = computed(() => folderRows(props.fv.folders));
+
+    function select(sel) {
+      props.fv.sel = sel;
+      emit('select', sel);
+    }
+
+    async function send(url, method, body) {
+      try {
+        const r = await api(url, {
+          method,
+          headers: body ? { 'Content-Type': 'application/json' } : {},
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        if (r.ok) return true;
+        const e = await r.json().catch(() => ({}));
+        alert(e.error || e.detail || r.statusText);
+      } catch (e) { alert(String(e)); }
+      return false;
+    }
+
+    async function create() {
+      const parent = isFolderSel(props.fv.sel) ? props.fv.sel : null;
+      const where = parent ? props.fv.folders.find(f => f.id === parent)?.path.join(' / ') : 'the top level';
+      const name = prompt(`New folder in ${where}:`);
+      if (!name || !name.trim()) return;
+      if (await send('/noid/api/folders/', 'POST', { space: props.fv.space, name: name.trim(), parent })) {
+        emit('changed');
+      }
+    }
+
+    async function rename(f) {
+      const name = prompt('Rename folder:', f.name);
+      if (!name || !name.trim() || name.trim() === f.name) return;
+      if (await send(`/noid/api/folders/${f.id}/`, 'PATCH', { name: name.trim() })) emit('changed');
+    }
+
+    async function remove(f) {
+      if (!confirm(`Delete folder "${f.name}" and its subfolders?\n` +
+                   'Scenes and resources inside are not deleted: they become unfiled.')) return;
+      if (await send(`/noid/api/folders/${f.id}/`, 'DELETE')) {
+        if (isFolderSel(props.fv.sel)) {
+          // The selection may have been f or one of its subfolders.
+          let node = props.fv.folders.find(x => x.id === props.fv.sel);
+          while (node) {
+            if (node.id === f.id) { props.fv.sel = 'all'; break; }
+            node = props.fv.folders.find(x => x.id === node.parent);
+          }
+        }
+        emit('changed');
+      }
+    }
+
+    function onFolderDragStart(e, f) {
+      e.dataTransfer.setData(FOLDER_MIME, f.id);
+      e.dataTransfer.effectAllowed = 'move';
+    }
+    function onDragOver(e, key) {
+      const types = Array.from(e.dataTransfer.types || []);
+      if (types.includes(ITEMS_MIME) || types.includes(FOLDER_MIME)) {
+        e.preventDefault();
+        dropKey.value = key;
+      }
+    }
+    function onDragLeave(key) { if (dropKey.value === key) dropKey.value = null; }
+    async function onDrop(e, key) {
+      dropKey.value = null;
+      const folderId = key === 'unfiled' ? null : key;
+      const items = e.dataTransfer.getData(ITEMS_MIME);
+      if (items) { emit('drop-items', folderId, JSON.parse(items)); return; }
+      const moved = e.dataTransfer.getData(FOLDER_MIME);
+      if (moved && moved !== folderId &&
+          await send(`/noid/api/folders/${moved}/`, 'PATCH', { parent: folderId })) {
+        emit('changed');
+      }
+    }
+
+    return { rows, dropKey, select, create, rename, remove,
+             onFolderDragStart, onDragOver, onDragLeave, onDrop };
+  },
+  template: `
+    <div class="fv-side">
+      <div class="fv-side-head">
+        <span>[[ title ]]</span>
+        <button class="fv-icon-btn" title="New folder (inside the selected one)" @click="create">
+          <i class="ti ti-folder-plus"></i>
+        </button>
+      </div>
+      <div class="fv-row" :class="{active: fv.sel === 'all'}" @click="select('all')">
+        <i class="ti ti-stack-2"></i><span class="fv-name">[[ allLabel ]]</span>
+      </div>
+      <div class="fv-row" :class="{active: fv.sel === 'unfiled', drop: dropKey === 'unfiled'}"
+        title="Items in no folder. Drop items here to take them out of their folder, or a folder to move it to the top level."
+        @click="select('unfiled')"
+        @dragover="onDragOver($event, 'unfiled')" @dragleave="onDragLeave('unfiled')"
+        @drop.prevent="onDrop($event, 'unfiled')">
+        <i class="ti ti-inbox"></i><span class="fv-name">Unfiled</span>
+      </div>
+      <div class="fv-sep" v-if="rows.length"></div>
+      <div v-for="row in rows" :key="row.folder.id"
+        class="fv-row" draggable="true"
+        :class="{active: fv.sel === row.folder.id, drop: dropKey === row.folder.id}"
+        :style="{paddingLeft: (6 + row.depth * 14) + 'px'}"
+        :title="row.folder.path.join(' / ')"
+        @click="select(row.folder.id)"
+        @dragstart="onFolderDragStart($event, row.folder)"
+        @dragover="onDragOver($event, row.folder.id)" @dragleave="onDragLeave(row.folder.id)"
+        @drop.prevent="onDrop($event, row.folder.id)">
+        <i class="ti" :class="fv.sel === row.folder.id ? 'ti-folder-open' : 'ti-folder'"></i>
+        <span class="fv-name">[[ row.folder.name ]]</span>
+        <span class="fv-row-actions">
+          <button class="fv-icon-btn" title="Rename" @click.stop="rename(row.folder)"><i class="ti ti-pencil"></i></button>
+          <button class="fv-icon-btn danger" title="Delete folder" @click.stop="remove(row.folder)"><i class="ti ti-trash"></i></button>
+        </span>
+      </div>
+      <div v-if="!rows.length" class="fv-note" style="padding:4px 6px">
+        No folders yet. Use <i class="ti ti-folder-plus"></i> to create one, then drag items onto it.
+      </div>
+    </div>`,
+};
+
+/* ──────────────────────────────────────────────────────────────────
    Vue app
 ────────────────────────────────────────────────────────────────── */
-createApp({
+const app = createApp({
   delimiters: ['[[', ']]'],
   setup() {
     /* ── State ── */
@@ -3966,7 +4577,7 @@ createApp({
 
     const resUpload = reactive({
       file: null, ext: '', slug: '', display_name: '',
-      scope: 'shared', scene_id: '', tagsText: '', description: '',
+      scope: 'shared', scene_id: '', tagsText: '', description: '', folder: '',
     });
 
     function _resSlugify(name) {
@@ -3986,6 +4597,7 @@ createApp({
     function _setResFile(file) {
       if (!file) return;
       resUpload.file = file;
+      resUpload.folder = resView.value === 'folders' && isFolderSel(resFv.sel) ? resFv.sel : '';
       const m = file.name.match(/(\.[a-zA-Z0-9]+)$/);
       resUpload.ext  = m ? m[1].toLowerCase() : '';
       const bare = m ? file.name.slice(0, -m[1].length) : file.name;
@@ -4055,6 +4667,8 @@ createApp({
         const resp = await apiFetch(`/noid/api/resources/${r.id}/`, { method: 'DELETE' });
         if (!resp.ok) throw new Error(await resp.text());
         resources.value = resources.value.filter(x => x.id !== r.id);
+        resFv.resources = resFv.resources.filter(x => x.id !== r.id);
+        mgrFv.resources = mgrFv.resources.filter(x => x.id !== r.id);
         _resStatus(`${r.display_name} deleted`);
       } catch(e) { _resStatus(`Delete failed: ${e}`, false); }
     }
@@ -4073,6 +4687,7 @@ createApp({
         fd.append('description',  resUpload.description.trim());
         if (resUpload.scope === 'scene' && resUpload.scene_id)
           fd.append('scene_id', resUpload.scene_id);
+        if (resUpload.folder) fd.append('folder', resUpload.folder);
 
         const headers = {};
         if (auth.token) headers['Authorization'] = `Token ${auth.token}`;
@@ -4088,7 +4703,7 @@ createApp({
         resUpload.tagsText = ''; resUpload.description = ''; resUpload.scene_id = '';
         // switch to browse and refresh
         resTab.value = 'browse';
-        fetchResources();
+        refreshResBrowse();
       } catch(e) { _resStatus(`Upload failed: ${e}`, false); }
       finally { resUploading.value = false; }
     }
@@ -4101,7 +4716,9 @@ createApp({
       if (savedSceneId.value && !resUpload.scene_id) {
         resUpload.scene_id = savedSceneId.value;
       }
-      fetchResources();
+      resFv.picked = {};
+      if (resView.value === 'folders') refreshFolderView(resFv);
+      else { fetchResources(); loadFolders(resFv); }
       fetchSceneList();
     }
 
@@ -4247,6 +4864,7 @@ createApp({
 
     /* ── Scenes modal ── */
     const savedSceneId        = ref(null);
+    const currentSceneOwner   = ref('');   // owner name when editing someone else's scene
     const showScenesModal     = ref(false);
     const scenesTab           = ref('my');
     const myScenes            = ref([]);
@@ -4273,6 +4891,7 @@ createApp({
             body: JSON.stringify(payload),
           });
         } else {
+          if (pendingSceneFolder.value) payload.folder = pendingSceneFolder.value;
           resp = await apiFetch('/noid/api/scenes/', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -4282,6 +4901,7 @@ createApp({
         if (resp && resp.ok) {
           const data = await resp.json();
           savedSceneId.value = data.id;
+          pendingSceneFolder.value = null;
           return data;
         }
       } catch(e) {
@@ -4307,6 +4927,9 @@ createApp({
 
     function loadScene(data, asOwned = true) {
       savedSceneId.value = asOwned ? data.id : null;
+      pendingSceneFolder.value = null;
+      currentSceneOwner.value =
+        asOwned && data.owner && auth.user && data.owner !== auth.user.id ? (data.owner_name || 'another author') : '';
       _applySceneData(data);
     }
 
@@ -4342,6 +4965,8 @@ createApp({
         await saveCurrentScene();
       }
       savedSceneId.value = null;
+      pendingSceneFolder.value = null;
+      currentSceneOwner.value = '';
       _syncFromJson = true;
       scene.value = { title: 'New Scene', imports: [], components: [], timeout: 'medium' };
       layout.value = {};
@@ -4370,7 +4995,8 @@ createApp({
     async function openScenesModal() {
       showScenesModal.value = true;
       scenesTab.value = 'my';
-      await fetchMyScenes();
+      sceneFv.picked = {};
+      await refreshFolderView(sceneFv);
     }
 
     function shareLinkUrl(s) {
@@ -4401,8 +5027,10 @@ createApp({
         const r = await apiFetch(`/noid/api/scenes/${s.id}/`, { method: 'DELETE' });
         if (r.ok) {
           myScenes.value = myScenes.value.filter(x => x.id !== s.id);
+          sceneFv.scenes = sceneFv.scenes.filter(x => x.id !== s.id);
           if (savedSceneId.value === s.id) {
             savedSceneId.value = null;
+            currentSceneOwner.value = '';
             _syncFromJson = true;
             scene.value = { title: 'New Scene', imports: [], components: [], timeout: 'medium' };
             layout.value = {};
@@ -4417,6 +5045,274 @@ createApp({
       if (!iso) return '';
       const d = new Date(iso);
       return d.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+    }
+
+    /* ── Virtual folders ── */
+    provide('noidApi', apiFetch);
+
+    function makeFolderView(space, kind) {
+      return reactive({
+        space, kind,
+        sel: 'all',            // 'all' | 'unfiled' | folder id
+        folders: [], scenes: [], resources: [],
+        loading: false, truncated: false,
+        author: null, search: '',
+        picked: {},            // { 'scene:<id>' | 'resource:<id>': true }
+      });
+    }
+    const sceneFv = makeFolderView('mine', 'scene');
+    const resFv   = makeFolderView('mine', 'resource');
+    const mgrFv   = makeFolderView('managed', null);
+
+    async function loadFolders(fv) {
+      try {
+        const r = await apiFetch(`/noid/api/folders/?space=${fv.space}`);
+        fv.folders = r.ok ? await r.json() : [];
+      } catch(_) { fv.folders = []; }
+      if (isFolderSel(fv.sel) && !fv.folders.some(f => f.id === fv.sel)) fv.sel = 'all';
+    }
+
+    async function loadFolderItems(fv) {
+      fv.loading = true;
+      try {
+        const p = new URLSearchParams({ space: fv.space, folder: fv.sel });
+        if (fv.kind)          p.set('kind', fv.kind);
+        if (fv.author)        p.set('author', fv.author);
+        if (fv.search.trim()) p.set('search', fv.search.trim());
+        const r = await apiFetch(`/noid/api/folders/items/?${p}`);
+        const data = r.ok ? await r.json() : {};
+        fv.scenes    = data.scenes    || [];
+        fv.resources = data.resources || [];
+        fv.truncated = !!data.truncated;
+      } catch(_) { fv.scenes = []; fv.resources = []; }
+      finally { fv.loading = false; }
+    }
+
+    async function refreshFolderView(fv) {
+      await loadFolders(fv);
+      await loadFolderItems(fv);
+    }
+
+    function folderOptions(fv) {
+      return [...fv.folders].sort((a, b) => a.path.join('/').localeCompare(b.path.join('/')));
+    }
+
+    function folderCrumb(fv) {
+      if (fv.sel === 'all')     return [];
+      if (fv.sel === 'unfiled') return ['Unfiled'];
+      return fv.folders.find(f => f.id === fv.sel)?.path || [];
+    }
+
+    function itemKey(item) { return `${item.kind}:${item.id}`; }
+
+    function pickedPayload(fv, keys) {
+      const payload = { scenes: [], resources: [] };
+      keys.forEach(k => {
+        const [kind, id] = k.split(':');
+        (kind === 'scene' ? payload.scenes : payload.resources).push(id);
+      });
+      return payload;
+    }
+
+    function pickedCount(fv) { return Object.values(fv.picked).filter(Boolean).length; }
+
+    async function moveItems(fv, folderId, payload) {
+      try {
+        const r = await apiFetch('/noid/api/folders/place/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            space: fv.space, folder: folderId,
+            scenes: payload.scenes || [], resources: payload.resources || [],
+          }),
+        });
+        if (!r.ok) {
+          const e = await r.json().catch(() => ({}));
+          alert(`Move failed: ${e.error || e.detail || r.statusText}`);
+        }
+      } catch(e) { alert(`Move failed: ${e}`); }
+      fv.picked = {};
+      await loadFolderItems(fv);
+    }
+
+    /* <select> on an item row (or the bulk bar): '' = no choice, '__unfiled' = take out. */
+    function onMoveSelect(fv, ev, item = null) {
+      const v = ev.target.value;
+      ev.target.value = '';
+      if (!v) return;
+      const keys = item ? [itemKey(item)] : Object.keys(fv.picked).filter(k => fv.picked[k]);
+      if (!keys.length) return;
+      moveItems(fv, v === '__unfiled' ? null : v, pickedPayload(fv, keys));
+    }
+
+    function dragItems(ev, fv, item) {
+      const key = itemKey(item);
+      const keys = fv.picked[key] ? Object.keys(fv.picked).filter(k => fv.picked[k]) : [key];
+      ev.dataTransfer.setData(ITEMS_MIME, JSON.stringify(pickedPayload(fv, keys)));
+      ev.dataTransfer.effectAllowed = 'move';
+    }
+
+    /* Open a scene listed by the folder API (rows carry no spec). asOwned=true
+       edits the scene itself; false opens an unsaved copy; 'auto' edits it
+       when it is the user's own or the user is a manager. */
+    async function openSceneById(id, asOwned) {
+      try {
+        const r = await apiFetch(`/noid/api/scenes/${encodeURIComponent(id)}/`);
+        if (!r.ok) throw new Error(r.statusText);
+        const data = await r.json();
+        if (asOwned === 'auto') asOwned = isMine(data) || isManager.value;
+        loadScene(data, asOwned);
+        return true;
+      } catch(e) { alert(`Could not open the scene: ${e}`); return false; }
+    }
+
+    function isMine(item) { return !!auth.user && item.owner === auth.user.id; }
+
+    /* ── Scenes modal: My Scenes in folders ── */
+    const pendingSceneFolder = ref(null);   // folder for the next first save
+
+    async function openMySceneRow(s) {
+      if (await openSceneById(s.id, isMine(s))) showScenesModal.value = false;
+    }
+
+    async function newSceneHere() {
+      await newScene();
+      pendingSceneFolder.value = isFolderSel(sceneFv.sel) ? sceneFv.sel : null;
+      showScenesModal.value = false;
+    }
+
+    /* ── Resources modal: folder view + provenance ── */
+    const resView     = ref('all');   // 'all' (every resource) | 'folders' (my folders)
+    const resProvOpen = ref(null);    // id of the resource whose provenance is expanded
+
+    const resRows = computed(() => {
+      if (resView.value !== 'folders') return resources.value;
+      return resFv.resources.filter(r =>
+        (!resFilterScope.value || r.scope === resFilterScope.value) &&
+        (!resFilterType.value  || r.resource_type === resFilterType.value));
+    });
+
+    function refreshResBrowse() {
+      if (resView.value === 'folders') {
+        resFv.search = resSearch.value;
+        loadFolderItems(resFv);
+      } else {
+        fetchResources();
+      }
+    }
+
+    function setResView(v) {
+      resView.value = v;
+      if (v === 'folders') refreshFolderView(resFv); else fetchResources();
+    }
+
+    const ORIGIN_ICONS = {
+      upload: 'ti-upload', scene_run: 'ti-player-play', scene_app: 'ti-app-window',
+      discovered: 'ti-search', unknown: 'ti-help-circle',
+    };
+    function fmtWhen(iso) {
+      if (!iso) return '';
+      return new Date(iso).toLocaleString([], {
+        year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+      });
+    }
+
+    function provIcon(r) { return ORIGIN_ICONS[r.origin] || 'ti-help-circle'; }
+
+    function provSummary(r) {
+      const p = r.provenance || {};
+      const when = p.recorded_at ? fmtWhen(p.recorded_at) : '';
+      const scene = r.source_scene_title || p.scene_title || '';
+      switch (r.origin) {
+        case 'upload':
+          return `Uploaded${p.user ? ' by ' + p.user : ''}${when ? ' · ' + when : ''}`;
+        case 'scene_run':
+          return `Produced by ${scene ? '“' + scene + '”' : 'a scene'}` +
+                 `${p.run_kind === 'scratch' ? ' (Play)' : ''}${p.user ? ' · run by ' + p.user : ''}` +
+                 `${when ? ' · ' + when : ''}${r.source_scene ? '' : ' · scene deleted'}`;
+        case 'scene_app':
+          return `Written by ${p.app_address || 'an app'}${scene ? ' in “' + scene + '”' : ''}` +
+                 `${p.user ? ' · ' + p.user : ''}${when ? ' · ' + when : ''}`;
+        case 'discovered':
+          return `Found on disk${when ? ' · ' + when : ''}`;
+        default:
+          return '';
+      }
+    }
+
+    function provDetails(r) {
+      const p = r.provenance || {};
+      const rows = [];
+      const add = (k, v) => { if (v !== undefined && v !== null && v !== '') rows.push([k, v]); };
+      add('origin', r.origin);
+      add('by', p.user);
+      add('scene', p.scene_title);
+      add('scene id', p.scene_id);
+      add('scene owner', p.scene_owner);
+      add('spec sha256', p.spec_sha256 ? p.spec_sha256.slice(0, 16) + '…' : '');
+      add('run', p.run_id);
+      add('run kind', p.run_kind);
+      add('run status', p.run_status);
+      add('run started', p.run_started_at ? fmtWhen(p.run_started_at) : '');
+      add('run finished', p.run_finished_at ? fmtWhen(p.run_finished_at) : '');
+      add('app', p.app_address);
+      add('original file', p.original_filename);
+      add('recorded', p.recorded_at ? fmtWhen(p.recorded_at) : '');
+      return rows;
+    }
+
+    function provHistory(r) { return (r.provenance && r.provenance.history) || []; }
+
+    async function openSourceScene(r) {
+      if (!r.source_scene) return;
+      if (await openSceneById(r.source_scene, 'auto')) {
+        showResources.value = false;
+        showManage.value = false;
+      }
+    }
+
+    /* ── Management tool (managers) ── */
+    const isManager      = computed(() => auth.user?.role === 'manager');
+    const showManage     = ref(false);
+    const manageAuthors  = ref([]);
+
+    async function fetchManageAuthors() {
+      try {
+        const r = await apiFetch('/noid/api/manage/authors/');
+        manageAuthors.value = r.ok ? await r.json() : [];
+      } catch(_) { manageAuthors.value = []; }
+    }
+
+    async function openManage() {
+      showManage.value = true;
+      mgrFv.picked = {};
+      await Promise.all([fetchManageAuthors(), refreshFolderView(mgrFv)]);
+    }
+
+    function setManageAuthor(id) {
+      mgrFv.author = id;
+      mgrFv.picked = {};
+      loadFolderItems(mgrFv);
+    }
+
+    function setManageKind(kind) {
+      mgrFv.kind = kind;
+      mgrFv.picked = {};
+      loadFolderItems(mgrFv);
+    }
+
+    function manageAuthorName() {
+      return manageAuthors.value.find(a => a.id === mgrFv.author)?.name || '';
+    }
+
+    async function openManagedScene(s, asOwned) {
+      if (await openSceneById(s.id, asOwned)) showManage.value = false;
+    }
+
+    function toggleAllPicked(fv) {
+      const all = [...fv.scenes, ...fv.resources].map(itemKey);
+      const every = all.length && all.every(k => fv.picked[k]);
+      fv.picked = every ? {} : Object.fromEntries(all.map(k => [k, true]));
     }
 
     /* ── Execution Monitor ── */
@@ -4986,7 +5882,8 @@ createApp({
           const resp = await apiFetch('/noid/api/resources/write_csv/', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ...payload, scene_id: savedSceneId.value }),
+            body: JSON.stringify({ ...payload, scene_id: savedSceneId.value,
+                                   app_address: (item.address || '').trim() }),
           });
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok) return reply(false, data.error || resp.statusText);
@@ -5363,6 +6260,13 @@ createApp({
       resCopiedId, resDragover, resUploading, resFilterScope, resFilterType,
       resSearch, resTypes, resTypeIcon, resUpload, sceneList,
       openResources, fetchResources, copyAddress, deleteResource, downloadResource,
+      sceneFv, resFv, mgrFv, loadFolders, loadFolderItems, refreshFolderView,
+      folderOptions, folderCrumb, itemKey, pickedCount, moveItems, onMoveSelect, dragItems,
+      isFolderSel, isMine, openMySceneRow, newSceneHere, currentSceneOwner,
+      resView, resRows, resProvOpen, refreshResBrowse, setResView,
+      provIcon, provSummary, provDetails, provHistory, openSourceScene, fmtWhen,
+      isManager, showManage, manageAuthors, openManage, setManageAuthor, setManageKind,
+      manageAuthorName, openManagedScene, toggleAllPicked,
       onResFileChange, onResDrop, submitUpload,
       showLibraries, libTab, libraries, availableCollections, availableLoading,
       libStatus, libStatusOk, libSaving, newLib,
@@ -5415,7 +6319,9 @@ createApp({
       triggerUpload, onUpload, downloadScene, playScene,
     };
   }
-}).mount('#app');
+});
+app.component('folder-tree', FolderTree);
+app.mount('#app');
 </script>
 </body>
 </html>

@@ -14,7 +14,7 @@ alias kept for one release.
 
 | Method | Path | Body | Response |
 |--------|------|------|----------|
-| `POST` | `/noid/api/scenes/` | JSON spec | `{id, title, created_at, …}` |
+| `POST` | `/noid/api/scenes/` | JSON spec, optional `folder` (one of your folders) | `{id, title, owner, owner_name, created_at, …}`; with `folder`, the new scene is filed there |
 | `POST` | `/noid/api/scenes/import/` | ZIP (multipart) | `{id, …}` |
 | `GET` | `/noid/api/scenes/` | — | list of scene summaries |
 | `GET` | `/noid/api/scenes/{id}/` | — | scene record |
@@ -88,10 +88,11 @@ under `SHARED_RESOURCES_DIR/`.
 
 | Method | Path | Body | Description |
 |--------|------|------|-------------|
-| `POST` | `/noid/api/resources/` | multipart (`file`, `scope`, `scene_id?`, `slug?`, ...) | Upload a file; 409 if the address already exists |
+| `GET` | `/noid/api/resources/` | query: `scope?`, `scene_id?`, `type?`, `tag?`, `search?`, `origin?`, `source_scene?` | List resources (every user sees every resource) |
+| `POST` | `/noid/api/resources/` | multipart (`file`, `scope`, `scene_id?`, `slug?`, `folder?`, ...) | Upload a file; 409 if the address already exists. `folder` files it in one of your folders |
 | `GET` | `/noid/api/resources/{id}/download/` | — | Download the raw file |
 | `GET` | `/noid/api/resources/read/` | query: `address`, `scene_id?` | Return UTF-8 text content: `{content, address, resource_type}` |
-| `POST` | `/noid/api/resources/write_csv/` | JSON: `{scope, name, columns, rows, scene_id?, display_name?}` | Write/overwrite a CSV from structured data — see below |
+| `POST` | `/noid/api/resources/write_csv/` | JSON: `{scope, name, columns, rows, scene_id?, display_name?, app_address?}` | Write/overwrite a CSV from structured data — see below |
 | `DELETE` | `/noid/api/resources/{id}/` | — | Delete the resource (DB record + file) |
 | `GET` | `/noid/api/resources/tags/` | — | Sorted list of all tags in use |
 
@@ -109,8 +110,9 @@ with a real CSV writer and always appends `.csv` itself — the caller supplies
   "name": "results",          // [A-Za-z0-9_-]+ only — no dots, no slashes (this becomes the Resource slug)
   "columns": ["age", "risk"],
   "rows": [["45", "12.3"], ["61", "28.9"]],
-  "scene_id": "…",            // required when scope="scene"
-  "display_name": "Patient risk results"   // optional, free text — defaults to `name`
+  "scene_id": "…",            // required when scope="scene"; with scope="shared" it is recorded as provenance
+  "display_name": "Patient risk results",  // optional, free text — defaults to `name`
+  "app_address": "scene:apps/risk.html"   // optional: the html_app that wrote it (provenance); the editor sets it, not the app
 }
 ```
 
@@ -131,6 +133,73 @@ against `^[A-Za-z0-9_-]{1,200}$`; up to 200 columns, 50,000 rows, 20,000 chars/c
 with `=`, `+`, `-`, or `@` are prefixed with `'` (CSV/formula-injection guard).
 Unlike the upload endpoint, this action **upserts** — a second call with the same
 `(scope, name)` overwrites, since it's meant to be called once per app run.
+
+#### Provenance
+
+Every resource records how its current content came to exist
+(`resources/provenance.py`). The serializer adds these read-only fields:
+
+| Field | Meaning |
+|-------|---------|
+| `origin` | `upload` · `scene_run` (written by a scene run) · `scene_app` (written by an embedded app through `write_csv`) · `discovered` (found on disk after a run, but older than the run) · `unknown` (registered before provenance existed) |
+| `source_scene`, `source_scene_title` | The producing scene; the title comes from the snapshot once the scene is deleted |
+| `source_run` | The producing `SceneRun` (null once deleted, and for non-streaming Play runs, which keep no run record) |
+| `provenance` | Snapshot that survives deletions: `kind`, `recorded_at`, `user_id`, `user`, `scene_id`, `scene_title`, `scene_owner`, `spec_sha256` (hash of the spec that ran, which for Play may include unsaved edits), `run_id`, `run_kind` (`managed` / `scratch`), `run_started_at`, `run_finished_at`, `run_status`, `app_address`, `original_filename`, and `history`: up to 10 earlier snapshots, newest first |
+| `created_by`, `created_by_name` | The user who registered the resource |
+
+After every run (Processing-Machine runs and Play runs) the server scans the
+scene's `data/` directory and the shared directory. A file whose mtime is not
+earlier than the run's start (2 s tolerance) is attributed to that run: a new
+file becomes a resource with `origin=scene_run`; an already-registered file
+whose bytes changed gets new size, checksum and provenance, and its previous
+snapshot moves to `history`. Older unregistered files become `discovered`.
+Attribution is by time, so two overlapping runs writing the shared directory
+can both claim a file (the later scan wins). New run outputs are filed in the
+folder where the running user keeps the scene, if any.
+
+### Virtual folders
+
+Folders organize scenes and resources without touching the disk: filing never
+changes a resource's address. Each folder belongs to a **tree**. Every user
+has their own tree (`space=mine`). Managers also share one **managed** tree
+(`space=managed`) for the management tool. A scene or resource is in at most
+one folder per tree, so an author's filing and the managers' filing of the
+same item are independent. Deleting a folder deletes its subfolders. The
+scenes and resources inside are **not** deleted: they become unfiled.
+Backed by `folders/models.py` (`Folder`, `FolderEntry`), with all logic in
+`folders/services.py`.
+
+| Method | Path | Body / query | Description |
+|--------|------|--------------|-------------|
+| `GET` | `/noid/api/folders/` | `space=mine\|managed` | Flat list of the tree's folders: `{id, name, parent, space, path: [names…]}` |
+| `POST` | `/noid/api/folders/` | `{space, name, parent?}` | Create a folder; names are unique among siblings, max 120 chars, no `/` |
+| `PATCH` | `/noid/api/folders/{id}/` | `{name?, parent?}` | Rename and/or move (`parent: null` = top level); cycles are rejected |
+| `DELETE` | `/noid/api/folders/{id}/` | — | Delete with subfolders; items become unfiled |
+| `POST` | `/noid/api/folders/place/` | `{space, folder: id\|null, scenes: [ids], resources: [ids]}` | File items in a folder (`null` unfiles them). Each item leaves its previous folder in that tree |
+| `GET` | `/noid/api/folders/items/` | `space`, `folder=all\|unfiled\|{id}`, `author?`, `kind=scene\|resource?`, `search?` | `{scenes, resources, truncated}`. Each item carries `kind`, `owner`, `owner_name`, `folder`, `folder_path`. At most 500 of each kind |
+
+What a tree lists (`folder=all`): in `mine`, your scenes, the resources you
+created or that belong to your scenes, and anything else you filed; in
+`managed`, every scene and resource of every author.
+
+Who may file what: in your own tree, your scenes, any public scene, and any
+resource. In the managed tree, a manager may file anything. A folder of one tree
+cannot receive items in another (400). Using `space=managed` without the
+manager role returns 403. Someone else's folder returns 404.
+
+### Management tool (managers only)
+
+The role comes from `accounts.Profile.role` (shared server). The tool is the
+**Manage** button of the editor (shown to managers), built on the managed
+tree above plus:
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/noid/api/manage/authors/` | Users with scenes or resources: `{id, name, email, role, scene_count, resource_count}` |
+
+Managers can already read and update any scene through `/noid/api/scenes/{id}/`.
+The tool opens a scene either as itself, so Save updates the author's scene
+and the top bar shows the owner's name, or as an unsaved copy.
 
 ### Editor (scratch runner — backward-compatible)
 

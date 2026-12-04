@@ -1,0 +1,279 @@
+"""Folder logic: trees, permissions, filing items, listing a folder's items.
+
+A *space* names a tree from the requesting user's point of view:
+``'mine'`` is the user's own tree, ``'managed'`` the managers' shared tree.
+Views translate a space into a tree owner with :func:`tree_owner` and pass
+the owner (a user, or None for the managed tree) to the other functions.
+"""
+from __future__ import annotations
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Q
+
+from resources.models import Resource
+from scenes.models import Scene
+
+from .models import Folder, FolderEntry
+
+SPACE_MINE = 'mine'
+SPACE_MANAGED = 'managed'
+SPACES = (SPACE_MINE, SPACE_MANAGED)
+
+NAME_MAX = 120
+LIST_LIMIT = 500  # per kind, per items() call
+
+
+class FolderError(Exception):
+    """A request about folders that cannot be carried out (→ HTTP 400)."""
+
+
+class FolderPermissionError(FolderError):
+    """The user may not use this tree, folder or item (→ HTTP 403)."""
+
+
+class FolderNotFound(FolderError):
+    """No such folder in a tree the user may use (→ HTTP 404)."""
+
+
+# ── trees ─────────────────────────────────────────────────────────────────────
+
+def is_manager(user) -> bool:
+    if user is None or not getattr(user, 'is_authenticated', False):
+        return False
+    profile = getattr(user, 'profile', None)
+    return getattr(profile, 'role', None) == 'manager'
+
+
+def tree_owner(user, space: str):
+    """Return the owner of the tree `space` names for `user` (None = managed)."""
+    if space == SPACE_MINE:
+        if not getattr(user, 'is_authenticated', False):
+            raise FolderPermissionError('Sign in to use folders.')
+        return user
+    if space == SPACE_MANAGED:
+        if not is_manager(user):
+            raise FolderPermissionError('Only managers can use the managed folders.')
+        return None
+    raise FolderError(f'Unknown space {space!r} (expected "mine" or "managed").')
+
+
+def _in_tree(qs, owner):
+    return qs.filter(owner__isnull=True) if owner is None else qs.filter(owner=owner)
+
+
+def folders_of(owner):
+    return _in_tree(Folder.objects.all(), owner)
+
+
+def entries_of(owner):
+    return _in_tree(FolderEntry.objects.all(), owner)
+
+
+def get_folder(user, folder_id) -> Folder:
+    """Return a folder `user` may change: one of their own, or managed ones for managers."""
+    try:
+        folder = Folder.objects.get(pk=folder_id)
+    except (Folder.DoesNotExist, ValueError, ValidationError):  # bad UUIDs: ValidationError
+        raise FolderNotFound('Folder not found.') from None
+    if folder.owner_id is None:
+        if not is_manager(user):
+            raise FolderNotFound('Folder not found.')
+    elif folder.owner_id != getattr(user, 'pk', None):
+        raise FolderNotFound('Folder not found.')
+    return folder
+
+
+def paths_of(owner) -> dict:
+    """Map folder id → list of names from the tree's root down to that folder."""
+    rows = {f.pk: (f.name, f.parent_id) for f in folders_of(owner)}
+    cache: dict = {}
+
+    def path(pk):
+        if pk in cache:
+            return cache[pk]
+        name, parent = rows[pk]
+        result = (path(parent) if parent in rows else []) + [name]
+        cache[pk] = result
+        return result
+
+    return {pk: path(pk) for pk in rows}
+
+
+# ── folder CRUD ───────────────────────────────────────────────────────────────
+
+def _clean_name(name) -> str:
+    name = str(name or '').strip()
+    if not name:
+        raise FolderError('A folder needs a name.')
+    if len(name) > NAME_MAX:
+        raise FolderError(f'Folder names are at most {NAME_MAX} characters.')
+    if '/' in name:
+        raise FolderError('Folder names cannot contain "/".')
+    return name
+
+
+def _check_sibling_free(owner, parent, name, exclude_pk=None):
+    qs = folders_of(owner).filter(parent=parent, name=name)
+    if exclude_pk is not None:
+        qs = qs.exclude(pk=exclude_pk)
+    if qs.exists():
+        raise FolderError(f'There is already a folder named "{name}" here.')
+
+
+def _check_parent(owner, parent):
+    if parent is not None and parent.owner_id != (owner.pk if owner else None):
+        raise FolderError('The parent folder belongs to another tree.')
+
+
+def create_folder(owner, name, parent: Folder | None = None) -> Folder:
+    name = _clean_name(name)
+    _check_parent(owner, parent)
+    _check_sibling_free(owner, parent, name)
+    return Folder.objects.create(owner=owner, name=name, parent=parent)
+
+
+def update_folder(folder: Folder, *, name=None, parent=...) -> Folder:
+    """Rename and/or move a folder. `parent=None` moves it to the root."""
+    owner = folder.owner
+    new_name = folder.name if name is None else _clean_name(name)
+    new_parent = folder.parent if parent is ... else parent
+    _check_parent(owner, new_parent)
+    # No cycles: the new parent may not be the folder or one of its descendants.
+    node = new_parent
+    while node is not None:
+        if node.pk == folder.pk:
+            raise FolderError('A folder cannot be moved into itself or its subfolders.')
+        node = node.parent
+    _check_sibling_free(owner, new_parent, new_name, exclude_pk=folder.pk)
+    folder.name = new_name
+    folder.parent = new_parent
+    folder.save()
+    return folder
+
+
+def delete_folder(folder: Folder) -> None:
+    """Delete a folder and its subfolders; their items become unfiled.
+
+    Scenes and resources are never deleted with a folder.
+    """
+    folder.delete()
+
+
+# ── filing items ──────────────────────────────────────────────────────────────
+
+def can_file(user, owner, item) -> bool:
+    """May `user` file `item` in the tree of `owner`?"""
+    if owner is None:
+        return is_manager(user)
+    if owner.pk != getattr(user, 'pk', None):
+        return False
+    if is_manager(user) or isinstance(item, Resource):
+        return True  # every signed-in user can list every resource
+    return item.owner_id == user.pk or item.is_public
+
+
+def _item_field(item) -> str:
+    if isinstance(item, Scene):
+        return 'scene'
+    if isinstance(item, Resource):
+        return 'resource'
+    raise TypeError(f'Cannot file {item!r}')
+
+
+@transaction.atomic
+def place(owner, folder: Folder | None, items) -> int:
+    """File `items` in `folder` of `owner`'s tree; `folder=None` unfiles them.
+
+    Each item leaves whatever folder it had in that tree. Returns the count.
+    """
+    if folder is not None and folder.owner_id != (owner.pk if owner else None):
+        raise FolderError('The folder belongs to another tree.')
+    count = 0
+    for item in items:
+        field = _item_field(item)
+        entries_of(owner).filter(**{field: item}).delete()
+        if folder is not None:
+            FolderEntry.objects.create(folder=folder, owner=owner, **{field: item})
+        count += 1
+    return count
+
+
+def folder_of(owner, item) -> Folder | None:
+    entry = entries_of(owner).filter(**{_item_field(item): item}).select_related('folder').first()
+    return entry.folder if entry else None
+
+
+def file_next_to_scene(user, scene: Scene, resources) -> None:
+    """File new outputs of `scene` in the folder where `user` keeps the scene.
+
+    Only resources not yet filed in the user's tree are moved; nothing
+    happens if the scene is unfiled.
+    """
+    folder = folder_of(user, scene)
+    if folder is None:
+        return
+    filed = set(entries_of(user).filter(resource__in=resources).values_list('resource_id', flat=True))
+    place(user, folder, [r for r in resources if r.pk not in filed])
+
+
+# ── listing ───────────────────────────────────────────────────────────────────
+
+def items(user, owner, *, folder='all', author=None, kind=None, search=''):
+    """Return (scenes, resources, truncated) visible in `owner`'s tree.
+
+    folder: 'all' (every item of the tree's population), 'unfiled' (items
+    without a folder in this tree) or a Folder (items directly in it).
+
+    The population of a user's tree is what they own (their scenes, the
+    resources they created or that belong to their scenes) plus whatever
+    they filed; the managed tree's population is everything.
+    """
+    scenes = Scene.objects.select_related('owner')
+    resources = Resource.objects.select_related('created_by', 'source_scene', 'scene')
+    tree_entries = entries_of(owner)
+
+    if owner is not None:
+        scenes = scenes.filter(
+            Q(owner=owner) | Q(pk__in=tree_entries.filter(scene__isnull=False).values('scene'))
+        )
+        resources = resources.filter(
+            Q(created_by=owner) | Q(scene__owner=owner)
+            | Q(pk__in=tree_entries.filter(resource__isnull=False).values('resource'))
+        )
+
+    if isinstance(folder, Folder):
+        scenes = scenes.filter(pk__in=tree_entries.filter(folder=folder).values('scene'))
+        resources = resources.filter(pk__in=tree_entries.filter(folder=folder).values('resource'))
+    elif folder == 'unfiled':
+        scenes = scenes.exclude(pk__in=tree_entries.filter(scene__isnull=False).values('scene'))
+        resources = resources.exclude(
+            pk__in=tree_entries.filter(resource__isnull=False).values('resource'))
+    elif folder != 'all':
+        raise FolderError(f'Unknown folder selector {folder!r}.')
+
+    if author:
+        scenes = scenes.filter(owner_id=author)
+        resources = resources.filter(Q(created_by_id=author) | Q(scene__owner_id=author))
+    if search:
+        scenes = scenes.filter(title__icontains=search)
+        resources = resources.filter(Q(display_name__icontains=search) | Q(slug__icontains=search))
+    if kind == 'scene':
+        resources = resources.none()
+    elif kind == 'resource':
+        scenes = scenes.none()
+    elif kind:
+        raise FolderError(f'Unknown kind {kind!r} (expected "scene" or "resource").')
+
+    scenes = list(scenes.distinct().order_by('-updated_at')[:LIST_LIMIT + 1])
+    resources = list(resources.distinct().order_by('-updated_at')[:LIST_LIMIT + 1])
+    truncated = len(scenes) > LIST_LIMIT or len(resources) > LIST_LIMIT
+    return scenes[:LIST_LIMIT], resources[:LIST_LIMIT], truncated
+
+
+def placements(owner, scenes, resources) -> tuple[dict, dict]:
+    """Map scene id → folder id and resource id → folder id in `owner`'s tree."""
+    entries = entries_of(owner)
+    scene_map = dict(entries.filter(scene__in=scenes).values_list('scene_id', 'folder_id'))
+    res_map = dict(entries.filter(resource__in=resources).values_list('resource_id', 'folder_id'))
+    return scene_map, res_map

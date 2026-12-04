@@ -28,7 +28,7 @@ platform/
 │   ├── static/common/      tokens.css, auth.js (shared by portal and vp)
 │   └── Dockerfile
 ├── noid/
-│   ├── authoring/          noid's Django apps: scenes, editor, libraries, resources
+│   ├── authoring/          noid's Django apps: scenes, editor, libraries, resources, folders
 │   ├── processing/         noid's FastAPI execution server (own container)
 │   ├── runner/             noid_runner, shared by both noid servers
 │   └── docs/
@@ -61,7 +61,7 @@ tabs opened before the move keep working.
 ## Shared database
 
 One PostgreSQL database. Django prefixes every table with its app label, so
-subprojects never collide: `scenes_*`, `resources_*`, `accounts_*`, `vp_*`,
+subprojects never collide: `scenes_*`, `resources_*`, `folders_*`, `accounts_*`, `vp_*`,
 `llm_*`.
 
 ## Shared sign-in

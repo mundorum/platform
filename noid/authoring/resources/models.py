@@ -62,11 +62,48 @@ class Resource(models.Model):
     sha256       = models.CharField(max_length=64, blank=True)
 
     # ── Provenance ────────────────────────────────────────────────────────────
+    # origin says how the current content of the file came to exist:
+    #   upload     – uploaded by a user through the Resources panel
+    #   scene_run  – written by a scene run (Play or Processing-Machine run)
+    #   scene_app  – written by an embedded HTML app through NoidBridge
+    #   discovered – found on disk by the post-run scan, not attributable
+    #   unknown    – registered before provenance was recorded
+    # source_scene / source_run point at the producer while it exists;
+    # `provenance` keeps a snapshot that survives their deletion (see
+    # resources/provenance.py for its keys) plus a short history of earlier
+    # productions when a later run overwrote the file.
+    ORIGIN_UPLOAD     = 'upload'
+    ORIGIN_SCENE_RUN  = 'scene_run'
+    ORIGIN_SCENE_APP  = 'scene_app'
+    ORIGIN_DISCOVERED = 'discovered'
+    ORIGIN_UNKNOWN    = 'unknown'
+    ORIGIN_CHOICES = [
+        ('upload',     'Uploaded'),
+        ('scene_run',  'Produced by a scene run'),
+        ('scene_app',  'Written by a scene app'),
+        ('discovered', 'Discovered on disk'),
+        ('unknown',    'Unknown'),
+    ]
+
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True, on_delete=models.SET_NULL,
         related_name='resources',
     )
+    origin = models.CharField(max_length=20, choices=ORIGIN_CHOICES, default=ORIGIN_UPLOAD)
+    source_scene = models.ForeignKey(
+        'scenes.Scene',
+        null=True, blank=True,
+        on_delete=models.SET_NULL,
+        related_name='produced_resources',
+    )
+    source_run = models.ForeignKey(
+        'scenes.SceneRun',
+        null=True, blank=True,
+        on_delete=models.SET_NULL,
+        related_name='produced_resources',
+    )
+    provenance = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
