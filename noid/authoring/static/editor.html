@@ -2094,6 +2094,21 @@ select.prop-val { padding: 3px 4px; }
   font-size: 12px;
 }
 .fv-bulk .fv-move { max-width: 220px; }
+.fv-bulk .res-chip { background: var(--c-surface); }
+/* archive: Current / Archived / All filter, archived items */
+.fv-archived-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--c-border);
+  color: var(--c-muted);
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+}
+.res-row.archived .res-name { color: var(--c-muted); }
+.res-row.archived .res-icon { opacity: 0.6; }
+.fv-row .fv-name.dim { color: var(--c-muted); }
 .fv-section-label {
   font-size: 10px;
   font-weight: 600;
@@ -2149,6 +2164,21 @@ select.prop-val { padding: 3px 4px; }
   color: var(--c-tag-char);
   white-space: nowrap;
 }
+.tb-archived-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  border: 0.5px solid var(--c-border-strong);
+  background: var(--c-border);
+  color: var(--c-muted);
+  white-space: nowrap;
+  font-family: inherit;
+}
+button.tb-archived-pill { cursor: pointer; }
+button.tb-archived-pill:hover { color: var(--c-accent); border-color: var(--c-accent); }
 </style>
 </head>
 <body>
@@ -2196,6 +2226,12 @@ select.prop-val { padding: 3px 4px; }
                 <i class="ti ti-folders"></i> My folders
               </button>
             </div>
+            <!-- archive filter (both views) -->
+            <div class="res-chip-group" title="Archived items keep their folders and still open, run and play">
+                <button class="res-chip" :class="{active:resFv.status==='current'}" @click="setArchiveFilter(resFv,'current')">Current</button>
+                <button class="res-chip" :class="{active:resFv.status==='archived'}" @click="setArchiveFilter(resFv,'archived')"><i class="ti ti-archive"></i> Archived</button>
+                <button class="res-chip" :class="{active:resFv.status==='all'}" @click="setArchiveFilter(resFv,'all')" title="Current and archived">Both</button>
+              </div>
             <!-- scope chips -->
             <div class="res-chip-group">
               <button class="res-chip" :class="{active:resFilterScope==null}"
@@ -2230,12 +2266,12 @@ select.prop-val { padding: 3px 4px; }
               </div>
               <div v-if="resLoading || (resView==='folders' && resFv.loading)" class="res-empty">Loading…</div>
               <div v-else-if="resRows.length===0" class="res-empty">
-                <template v-if="resView==='folders' && isFolderSel(resFv.sel)">No resources in this folder.</template>
-                <template v-else>No resources found.</template>
+                <template v-if="resView==='folders' && isFolderSel(resFv.sel)">No [[ resFv.status==='all' ? '' : resFv.status ]] resources in this folder.</template>
+                <template v-else>No [[ resFv.status==='all' ? '' : resFv.status ]] resources found.</template>
               </div>
               <div v-else class="res-grid">
                 <template v-for="r in resRows" :key="r.id">
-                  <div class="res-row" :draggable="resView==='folders' ? 'true' : 'false'"
+                  <div class="res-row" :class="{archived: r.archived_at}" :draggable="resView==='folders' ? 'true' : 'false'"
                     @dragstart="resView==='folders' && dragItems($event, resFv, {kind:'resource', id:r.id})">
                     <div class="res-icon" :class="r.resource_type">
                       <i class="ti" :class="resTypeIcon(r.resource_type)"></i>
@@ -2247,6 +2283,7 @@ select.prop-val { padding: 3px 4px; }
                         <span>[[ r.size_human ]]</span>
                         <span>[[ r.scope ]]</span>
                         <span v-if="resView==='all' && r.created_by_name">[[ r.created_by_name ]]</span>
+                        <span v-if="r.archived_at" class="fv-archived-pill" :title="'Archived ' + fmtWhen(r.archived_at)"><i class="ti ti-archive"></i>archived</span>
                         <span v-if="resView==='folders' && resFv.sel==='all' && r.folder_path && r.folder_path.length" class="fv-folder-pill"><i class="ti ti-folder"></i>[[ r.folder_path.join(' / ') ]]</span>
                         <span v-for="tag in r.tags" :key="tag" class="res-tag-pill">[[ tag ]]</span>
                       </div>
@@ -2276,6 +2313,11 @@ select.prop-val { padding: 3px 4px; }
                       <button class="res-act-btn" title="Download" @click="downloadResource(r)">
                         <i class="ti ti-download"></i>
                       </button>
+                      <button v-if="canArchive(r)" class="res-act-btn"
+                      :title="r.archived_at ? 'Restore: move back to Current' : 'Archive: hide from Current (keeps its folder; still opens and runs)'"
+                      @click="archiveOne(resFv, r, !r.archived_at)">
+                      <i class="ti" :class="r.archived_at ? 'ti-archive-off' : 'ti-archive'"></i>
+                    </button>
                       <button class="res-act-btn danger" title="Delete" @click="deleteResource(r)">
                         <i class="ti ti-trash"></i>
                       </button>
@@ -2590,6 +2632,11 @@ select.prop-val { padding: 3px 4px; }
                   </template>
                   <template v-else>All my scenes</template>
                 </div>
+                <div class="res-chip-group" title="Archived items keep their folders and still open, run and play">
+                <button class="res-chip" :class="{active:sceneFv.status==='current'}" @click="setArchiveFilter(sceneFv,'current')">Current</button>
+                <button class="res-chip" :class="{active:sceneFv.status==='archived'}" @click="setArchiveFilter(sceneFv,'archived')"><i class="ti ti-archive"></i> Archived</button>
+                <button class="res-chip" :class="{active:sceneFv.status==='all'}" @click="setArchiveFilter(sceneFv,'all')" title="Current and archived">Both</button>
+              </div>
                 <input class="res-search" style="flex:0 1 180px" v-model="sceneFv.search"
                   placeholder="search titles…" @input="loadFolderItems(sceneFv)">
                 <button class="lib-add-btn" @click="newSceneHere"
@@ -2599,19 +2646,21 @@ select.prop-val { padding: 3px 4px; }
               </div>
               <div v-if="sceneFv.loading" class="lib-empty">Loading…</div>
               <div v-else-if="sceneFv.scenes.length===0" class="lib-empty">
-                <template v-if="isFolderSel(sceneFv.sel)">This folder has no scenes. Drag scenes onto it in the folder list, or use their <i class="ti ti-folder-symlink"></i> menu.</template>
+                <template v-if="sceneFv.status==='archived'">No archived scenes [[ isFolderSel(sceneFv.sel) || sceneFv.sel==='unfiled' ? 'here' : 'yet' ]][[ sceneFv.search ? ' match' : '' ]].</template>
+                <template v-else-if="isFolderSel(sceneFv.sel)">This folder has no [[ sceneFv.status==='current' ? 'current ' : '' ]]scenes. Drag scenes onto it in the folder list, or use their <i class="ti ti-folder-symlink"></i> menu.</template>
                 <template v-else-if="sceneFv.search">No scenes match.</template>
                 <template v-else>No saved scenes yet. Click <strong>New Scene</strong> or upload a JSON file.</template>
               </div>
               <div v-else class="res-grid">
-                <div v-for="s in sceneFv.scenes" :key="s.id" class="res-row" draggable="true"
+                <div v-for="s in sceneFv.scenes" :key="s.id" class="res-row" :class="{archived: s.archived_at}" draggable="true"
                   @dragstart="dragItems($event, sceneFv, s)">
                   <div class="res-icon other"><i class="ti ti-topology-complex"></i></div>
                   <div class="res-info">
                     <div class="res-name">[[ s.title ]]</div>
                     <div class="res-meta">
                       <span>[[ fmtDate(s.updated_at) ]]</span>
-                      <span v-if="s.id===savedSceneId" class="res-tag-pill">current</span>
+                      <span v-if="s.id===savedSceneId" class="res-tag-pill" title="Open in the editor">open</span>
+                      <span v-if="s.archived_at" class="fv-archived-pill" :title="'Archived ' + fmtWhen(s.archived_at)"><i class="ti ti-archive"></i>archived</span>
                       <span v-if="s.is_public" class="res-tag-pill" style="background:var(--c-tag-place-bg);color:var(--c-tag-place)">public</span>
                       <span v-if="!isMine(s)" class="fv-owner-pill" title="Someone else's public scene you filed">[[ s.owner_name ]]</span>
                       <span v-if="sceneFv.sel==='all' && s.folder_path.length" class="fv-folder-pill"><i class="ti ti-folder"></i>[[ s.folder_path.join(' / ') ]]</span>
@@ -2625,6 +2674,11 @@ select.prop-val { padding: 3px 4px; }
                     </select>
                     <button class="res-act-btn" :title="isMine(s) ? 'Open this scene' : 'Open a copy of this scene'" @click="openMySceneRow(s)">
                       <i class="ti" :class="isMine(s) ? 'ti-folder-open' : 'ti-copy'"></i>
+                    </button>
+                    <button v-if="canArchive(s)" class="res-act-btn"
+                      :title="s.archived_at ? 'Restore: move back to Current' : 'Archive: hide from Current (keeps its folder; still opens and runs)'"
+                      @click="archiveOne(sceneFv, s, !s.archived_at)">
+                      <i class="ti" :class="s.archived_at ? 'ti-archive-off' : 'ti-archive'"></i>
                     </button>
                     <template v-if="isMine(s)">
                       <button class="res-act-btn" :title="s.is_public?'Make private':'Publish to gallery'" @click="togglePublish(s)">
@@ -2725,6 +2779,11 @@ select.prop-val { padding: 3px 4px; }
                 <button class="res-chip" :class="{active:mgrFv.kind==='scene'}" @click="setManageKind('scene')">Scenes</button>
                 <button class="res-chip" :class="{active:mgrFv.kind==='resource'}" @click="setManageKind('resource')">Resources</button>
               </div>
+              <div class="res-chip-group" title="Archived items keep their folders and still open, run and play">
+                <button class="res-chip" :class="{active:mgrFv.status==='current'}" @click="setArchiveFilter(mgrFv,'current')">Current</button>
+                <button class="res-chip" :class="{active:mgrFv.status==='archived'}" @click="setArchiveFilter(mgrFv,'archived')"><i class="ti ti-archive"></i> Archived</button>
+                <button class="res-chip" :class="{active:mgrFv.status==='all'}" @click="setArchiveFilter(mgrFv,'all')" title="Current and archived">Both</button>
+              </div>
               <input class="res-search" style="flex:0 1 200px" v-model="mgrFv.search"
                 placeholder="search…" @input="mgrFv.picked={};loadFolderItems(mgrFv)">
             </div>
@@ -2737,11 +2796,13 @@ select.prop-val { padding: 3px 4px; }
                 <option value="__unfiled">— no folder —</option>
                 <option v-for="f in folderOptions(mgrFv)" :key="f.id" :value="f.id">[[ f.path.join(' / ') ]]</option>
               </select>
+              <button class="res-chip" title="Hide from Current (folders are kept)" @click="archivePicked(mgrFv, true)"><i class="ti ti-archive"></i> Archive</button>
+              <button class="res-chip" title="Move back to Current" @click="archivePicked(mgrFv, false)"><i class="ti ti-archive-off"></i> Restore</button>
               <button class="fv-icon-btn" title="Clear selection" @click="mgrFv.picked={}"><i class="ti ti-x"></i></button>
             </div>
 
             <div v-if="mgrFv.loading" class="lib-empty">Loading…</div>
-            <div v-else-if="!mgrFv.scenes.length && !mgrFv.resources.length" class="lib-empty">Nothing here.</div>
+            <div v-else-if="!mgrFv.scenes.length && !mgrFv.resources.length" class="lib-empty">Nothing [[ mgrFv.status==='all' ? '' : mgrFv.status + ' ' ]]here.</div>
             <template v-else>
               <div style="display:flex;justify-content:flex-end;margin-bottom:4px">
                 <button class="res-chip" @click="toggleAllPicked(mgrFv)"><i class="ti ti-checkbox"></i> Select all / none</button>
@@ -2750,7 +2811,7 @@ select.prop-val { padding: 3px 4px; }
               <div class="fv-section-label" v-if="mgrFv.scenes.length">Scenes · [[ mgrFv.scenes.length ]]</div>
               <div class="res-grid">
                 <div v-for="s in mgrFv.scenes" :key="s.id" class="res-row" draggable="true"
-                  :class="{picked: mgrFv.picked['scene:'+s.id]}"
+                  :class="{picked: mgrFv.picked['scene:'+s.id], archived: s.archived_at}"
                   @dragstart="dragItems($event, mgrFv, s)">
                   <input type="checkbox" class="fv-check" v-model="mgrFv.picked['scene:'+s.id]">
                   <div class="res-icon other"><i class="ti ti-topology-complex"></i></div>
@@ -2760,6 +2821,7 @@ select.prop-val { padding: 3px 4px; }
                       <span class="fv-owner-pill">[[ s.owner_name || 'no owner' ]]</span>
                       <span>[[ fmtDate(s.updated_at) ]]</span>
                       <span v-if="s.is_public" class="res-tag-pill" style="background:var(--c-tag-place-bg);color:var(--c-tag-place)">public</span>
+                      <span v-if="s.archived_at" class="fv-archived-pill" :title="'Archived ' + fmtWhen(s.archived_at)"><i class="ti ti-archive"></i>archived</span>
                       <span v-if="s.folder_path.length" class="fv-folder-pill"><i class="ti ti-folder"></i>[[ s.folder_path.join(' / ') ]]</span>
                     </div>
                   </div>
@@ -2775,6 +2837,11 @@ select.prop-val { padding: 3px 4px; }
                     <button class="res-act-btn" title="Open a copy (Save creates a new scene of yours)" @click="openManagedScene(s, false)">
                       <i class="ti ti-copy"></i>
                     </button>
+                    <button v-if="canArchive(s)" class="res-act-btn"
+                      :title="s.archived_at ? 'Restore: move back to Current' : 'Archive: hide from Current (keeps its folder; still opens and runs)'"
+                      @click="archiveOne(mgrFv, s, !s.archived_at)">
+                      <i class="ti" :class="s.archived_at ? 'ti-archive-off' : 'ti-archive'"></i>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -2783,7 +2850,7 @@ select.prop-val { padding: 3px 4px; }
               <div class="res-grid">
                 <template v-for="r in mgrFv.resources" :key="r.id">
                   <div class="res-row" draggable="true"
-                    :class="{picked: mgrFv.picked['resource:'+r.id]}"
+                    :class="{picked: mgrFv.picked['resource:'+r.id], archived: r.archived_at}"
                     @dragstart="dragItems($event, mgrFv, r)">
                     <input type="checkbox" class="fv-check" v-model="mgrFv.picked['resource:'+r.id]">
                     <div class="res-icon" :class="r.resource_type">
@@ -2795,6 +2862,7 @@ select.prop-val { padding: 3px 4px; }
                       <div class="res-meta">
                         <span class="fv-owner-pill">[[ r.owner_name || 'no owner' ]]</span>
                         <span>[[ r.size_human ]]</span>
+                        <span v-if="r.archived_at" class="fv-archived-pill" :title="'Archived ' + fmtWhen(r.archived_at)"><i class="ti ti-archive"></i>archived</span>
                         <span v-if="r.folder_path.length" class="fv-folder-pill"><i class="ti ti-folder"></i>[[ r.folder_path.join(' / ') ]]</span>
                       </div>
                       <div class="res-prov" v-if="provSummary(r)">
@@ -2820,6 +2888,11 @@ select.prop-val { padding: 3px 4px; }
                       <button class="res-act-btn" title="Download" @click="downloadResource(r)">
                         <i class="ti ti-download"></i>
                       </button>
+                      <button v-if="canArchive(r)" class="res-act-btn"
+                      :title="r.archived_at ? 'Restore: move back to Current' : 'Archive: hide from Current (keeps its folder; still opens and runs)'"
+                      @click="archiveOne(mgrFv, r, !r.archived_at)">
+                      <i class="ti" :class="r.archived_at ? 'ti-archive-off' : 'ti-archive'"></i>
+                    </button>
                     </div>
                   </div>
                   <dl v-if="resProvOpen===r.id" class="res-prov-details">
@@ -2851,6 +2924,9 @@ select.prop-val { padding: 3px 4px; }
     <span v-if="currentSceneOwner" class="tb-owner-pill" :title="`You are editing ${currentSceneOwner}'s scene: Save updates it.`">
       <i class="ti ti-user"></i> [[ currentSceneOwner ]]
     </span>
+    <button v-if="currentSceneArchived && savedSceneId" class="tb-archived-pill"
+      title="This scene is archived: it works as usual, it is only hidden from the Current lists. Click to move it back to Current."
+      @click="restoreCurrentScene"><i class="ti ti-archive"></i> archived</button>
     <button class="tb-btn ghost" @click="saveCurrentScene" :disabled="scenesSaving || !auth.token" title="Save scene to database">
       <i class="ti ti-loader-2" v-if="scenesSaving"></i>
       <i class="ti ti-device-floppy" v-else></i>
@@ -4163,14 +4239,27 @@ const FOLDER_MIME = 'application/x-noid-folder';
 
 function isFolderSel(sel) { return sel !== 'all' && sel !== 'unfiled' && sel != null; }
 
-/* Flatten a folder list into depth-first rows: [{ folder, depth }]. */
-function folderRows(folders) {
+/* Archive filter of a folder view → the API's `archived` query value. */
+const ARCHIVED_PARAM = { current: 'false', archived: 'true', all: 'all' };
+
+/* Flatten a folder list into depth-first rows: [{ folder, depth, total }].
+   total = matching items in the folder and its subfolders (folder.count is
+   per folder, filtered by the view's kind and archive status). With
+   onlyFilled, folders whose subtree holds no matching item are left out,
+   except `keep` (the selected folder) and its ancestors. */
+function folderRows(folders, { onlyFilled = false, keep = null } = {}) {
   const kids = {};
   folders.forEach(f => { (kids[f.parent || ''] ||= []).push(f); });
   Object.values(kids).forEach(list => list.sort((a, b) => a.name.localeCompare(b.name)));
+  const total = {};
+  const sum = f => (total[f.id] = (f.count || 0) + (kids[f.id] || []).reduce((n, c) => n + sum(c), 0));
+  (kids[''] || []).forEach(sum);
+  const kept = new Set();
+  for (let id = keep; id; id = folders.find(f => f.id === id)?.parent) kept.add(id);
   const rows = [];
   const walk = (parent, depth) => (kids[parent] || []).forEach(f => {
-    rows.push({ folder: f, depth });
+    if (onlyFilled && !total[f.id] && !kept.has(f.id)) return;
+    rows.push({ folder: f, depth, total: total[f.id] || 0 });
     walk(f.id, depth + 1);
   });
   walk('', 0);
@@ -4189,7 +4278,11 @@ const FolderTree = {
   setup(props, { emit }) {
     const api = inject('noidApi');
     const dropKey = ref(null);
-    const rows = computed(() => folderRows(props.fv.folders));
+    const rows = computed(() => folderRows(props.fv.folders, {
+      onlyFilled: props.fv.status === 'archived',
+      keep: isFolderSel(props.fv.sel) ? props.fv.sel : null,
+    }));
+    const hidden = computed(() => props.fv.folders.length - rows.value.length);
 
     function select(sel) {
       props.fv.sel = sel;
@@ -4266,7 +4359,7 @@ const FolderTree = {
       }
     }
 
-    return { rows, dropKey, select, create, rename, remove,
+    return { rows, hidden, dropKey, select, create, rename, remove,
              onFolderDragStart, onDragOver, onDragLeave, onDrop };
   },
   template: `
@@ -4298,13 +4391,18 @@ const FolderTree = {
         @dragover="onDragOver($event, row.folder.id)" @dragleave="onDragLeave(row.folder.id)"
         @drop.prevent="onDrop($event, row.folder.id)">
         <i class="ti" :class="fv.sel === row.folder.id ? 'ti-folder-open' : 'ti-folder'"></i>
-        <span class="fv-name">[[ row.folder.name ]]</span>
+        <span class="fv-name" :class="{dim: !row.total}">[[ row.folder.name ]]</span>
+        <span class="fv-count" v-if="row.total"
+          :title="row.total + ' ' + (fv.status === 'all' ? '' : fv.status + ' ') + 'item(s) here and in subfolders'">[[ row.total ]]</span>
         <span class="fv-row-actions">
           <button class="fv-icon-btn" title="Rename" @click.stop="rename(row.folder)"><i class="ti ti-pencil"></i></button>
           <button class="fv-icon-btn danger" title="Delete folder" @click.stop="remove(row.folder)"><i class="ti ti-trash"></i></button>
         </span>
       </div>
-      <div v-if="!rows.length" class="fv-note" style="padding:4px 6px">
+      <div v-if="hidden" class="fv-note" style="padding:4px 6px">
+        [[ hidden ]] folder(s) with no archived items hidden.
+      </div>
+      <div v-else-if="!rows.length" class="fv-note" style="padding:4px 6px">
         No folders yet. Use <i class="ti ti-folder-plus"></i> to create one, then drag items onto it.
       </div>
     </div>`,
@@ -4621,6 +4719,7 @@ const app = createApp({
         }
         if (resFilterType.value)  params.set('type',  resFilterType.value);
         if (resSearch.value)      params.set('search', resSearch.value);
+        params.set('archived', ARCHIVED_PARAM[resFv.status]);
         const r = await apiFetch(`/noid/api/resources/?${params}`);
         resources.value = await r.json();
       } catch(e) {
@@ -4865,6 +4964,7 @@ const app = createApp({
     /* ── Scenes modal ── */
     const savedSceneId        = ref(null);
     const currentSceneOwner   = ref('');   // owner name when editing someone else's scene
+    const currentSceneArchived = ref(false); // the open (saved) scene is archived
     const showScenesModal     = ref(false);
     const scenesTab           = ref('my');
     const myScenes            = ref([]);
@@ -4930,6 +5030,7 @@ const app = createApp({
       pendingSceneFolder.value = null;
       currentSceneOwner.value =
         asOwned && data.owner && auth.user && data.owner !== auth.user.id ? (data.owner_name || 'another author') : '';
+      currentSceneArchived.value = !!(asOwned && data.archived_at);
       _applySceneData(data);
     }
 
@@ -4967,6 +5068,7 @@ const app = createApp({
       savedSceneId.value = null;
       pendingSceneFolder.value = null;
       currentSceneOwner.value = '';
+      currentSceneArchived.value = false;
       _syncFromJson = true;
       scene.value = { title: 'New Scene', imports: [], components: [], timeout: 'medium' };
       layout.value = {};
@@ -5031,6 +5133,7 @@ const app = createApp({
           if (savedSceneId.value === s.id) {
             savedSceneId.value = null;
             currentSceneOwner.value = '';
+            currentSceneArchived.value = false;
             _syncFromJson = true;
             scene.value = { title: 'New Scene', imports: [], components: [], timeout: 'medium' };
             layout.value = {};
@@ -5057,6 +5160,7 @@ const app = createApp({
         folders: [], scenes: [], resources: [],
         loading: false, truncated: false,
         author: null, search: '',
+        status: 'current',     // archive filter: 'current' | 'archived' | 'all'
         picked: {},            // { 'scene:<id>' | 'resource:<id>': true }
       });
     }
@@ -5066,7 +5170,10 @@ const app = createApp({
 
     async function loadFolders(fv) {
       try {
-        const r = await apiFetch(`/noid/api/folders/?space=${fv.space}`);
+        // Counts per folder follow the view's kind and archive filter.
+        const p = new URLSearchParams({ space: fv.space, archived: ARCHIVED_PARAM[fv.status] });
+        if (fv.kind) p.set('kind', fv.kind);
+        const r = await apiFetch(`/noid/api/folders/?${p}`);
         fv.folders = r.ok ? await r.json() : [];
       } catch(_) { fv.folders = []; }
       if (isFolderSel(fv.sel) && !fv.folders.some(f => f.id === fv.sel)) fv.sel = 'all';
@@ -5075,7 +5182,8 @@ const app = createApp({
     async function loadFolderItems(fv) {
       fv.loading = true;
       try {
-        const p = new URLSearchParams({ space: fv.space, folder: fv.sel });
+        const p = new URLSearchParams({ space: fv.space, folder: fv.sel,
+                                        archived: ARCHIVED_PARAM[fv.status] });
         if (fv.kind)          p.set('kind', fv.kind);
         if (fv.author)        p.set('author', fv.author);
         if (fv.search.trim()) p.set('search', fv.search.trim());
@@ -5132,7 +5240,59 @@ const app = createApp({
         }
       } catch(e) { alert(`Move failed: ${e}`); }
       fv.picked = {};
-      await loadFolderItems(fv);
+      await refreshFolderView(fv);
+    }
+
+    /* ── Archive ── archiving only hides items from the Current lists: they
+       keep their folders and open, save, run and play as usual. */
+    function setArchiveFilter(fv, status) {
+      if (fv.status === status) return;
+      fv.status = status;
+      fv.picked = {};
+      if (fv === resFv && resView.value !== 'folders') fetchResources();
+      else refreshFolderView(fv);
+    }
+
+    function canArchive(item) {
+      if (!auth.user) return false;
+      return isManager.value || item.owner === auth.user.id || item.created_by === auth.user.id;
+    }
+
+    async function archiveItems(fv, payload, archived) {
+      try {
+        const r = await apiFetch('/noid/api/folders/archive/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            archived, scenes: payload.scenes || [], resources: payload.resources || [],
+          }),
+        });
+        if (!r.ok) {
+          const e = await r.json().catch(() => ({}));
+          alert(`${archived ? 'Archive' : 'Restore'} failed: ${e.error || e.detail || r.statusText}`);
+          return;
+        }
+        if ((payload.scenes || []).includes(savedSceneId.value)) currentSceneArchived.value = archived;
+      } catch(e) { alert(`${archived ? 'Archive' : 'Restore'} failed: ${e}`); return; }
+      finally {
+        fv.picked = {};
+        if (fv === resFv && resView.value !== 'folders') fetchResources();
+        else refreshFolderView(fv);
+      }
+    }
+
+    function archiveOne(fv, item, archived) {
+      archiveItems(fv, pickedPayload(fv, [itemKey(item)]), archived);
+    }
+
+    function archivePicked(fv, archived) {
+      archiveItems(fv, pickedPayload(fv, Object.keys(fv.picked).filter(k => fv.picked[k])), archived);
+    }
+
+    /* Topbar pill: the open scene is archived; click to make it current again. */
+    async function restoreCurrentScene() {
+      if (!savedSceneId.value) return;
+      await archiveItems(sceneFv, { scenes: [savedSceneId.value] }, false);
     }
 
     /* <select> on an item row (or the bulk bar): '' = no choice, '__unfiled' = take out. */
@@ -6263,6 +6423,8 @@ const app = createApp({
       sceneFv, resFv, mgrFv, loadFolders, loadFolderItems, refreshFolderView,
       folderOptions, folderCrumb, itemKey, pickedCount, moveItems, onMoveSelect, dragItems,
       isFolderSel, isMine, openMySceneRow, newSceneHere, currentSceneOwner,
+      currentSceneArchived, setArchiveFilter, canArchive, archiveOne, archivePicked,
+      restoreCurrentScene,
       resView, resRows, resProvOpen, refreshResBrowse, setResView,
       provIcon, provSummary, provDetails, provHistory, openSourceScene, fmtWhen,
       isManager, showManage, manageAuthors, openManage, setManageAuthor, setManageKind,

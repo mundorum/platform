@@ -94,6 +94,9 @@ class ResourceViewSet(viewsets.ModelViewSet):
         source_scene = p.get('source_scene')
         if source_scene:
             qs = qs.filter(source_scene_id=source_scene)
+        if self.action == 'list':
+            from folders.views import filter_archived_param
+            qs = filter_archived_param(self.request, qs)
         return qs
 
     # ── upload ────────────────────────────────────────────────────────────────

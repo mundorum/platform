@@ -104,6 +104,9 @@ class Resource(models.Model):
         related_name='produced_resources',
     )
     provenance = models.JSONField(default=dict, blank=True)
+    # NULL = current. Archiving only hides the resource from the default
+    # lists; its address keeps resolving and scenes keep using it.
+    archived_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

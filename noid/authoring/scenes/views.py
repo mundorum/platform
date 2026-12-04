@@ -50,9 +50,19 @@ def _scan_new_resources(scene: 'Scene | None', user, run: 'SceneRun | None' = No
 
 # ── Scene viewset ─────────────────────────────────────────────────────────────
 
+def _archived(request, qs):
+    """Lists take ?archived=true|false|all (omitted: archived and current)."""
+    from folders.views import filter_archived_param
+    return filter_archived_param(request, qs)
+
+
 class SceneViewSet(viewsets.ModelViewSet):
     queryset = Scene.objects.all()
     serializer_class = SceneSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        return _archived(self.request, qs) if self.action == 'list' else qs
 
     def create(self, request, *args, **kwargs):
         # Optional `folder`: file the new scene in one of the user's folders.
@@ -91,13 +101,14 @@ class SceneViewSet(viewsets.ModelViewSet):
         """GET /api/scenes/mine/ — scenes owned by the current user."""
         if not request.user.is_authenticated:
             return Response([])
-        qs = Scene.objects.filter(owner=request.user).order_by('-updated_at')
+        qs = _archived(request, Scene.objects.filter(owner=request.user).order_by('-updated_at'))
         return Response(SceneSerializer(qs, many=True).data)
 
     @action(detail=False, methods=['get'])
     def public(self, request):
         """GET /api/scenes/public/ — all publicly published scenes."""
         qs = Scene.objects.filter(is_public=True).select_related('owner').order_by('-updated_at')
+        qs = _archived(request, qs)
         return Response(SceneSerializer(qs, many=True).data)
 
     # ── publish / unpublish ───────────────────────────────────────────────────

@@ -249,3 +249,140 @@ def test_manage_authors_lists_users_with_work(anna, bruno, boss):
     assert set(rows) == {'anna@example.org'}
     assert rows['anna@example.org']['scene_count'] == 1
     assert rows['anna@example.org']['resource_count'] == 1
+
+
+# ── archive ──────────────────────────────────────────────────────────────────
+
+def _archive(client, archived=True, scenes=(), resources=()):
+    return client.post(f'{API}/folders/archive/', {
+        'archived': archived, 'scenes': [str(s.pk) for s in scenes],
+        'resources': [str(r.pk) for r in resources],
+    }, format='json')
+
+
+def test_new_items_are_current(anna):
+    resp = _client(anna).post(f'{API}/scenes/', {'title': 'New', 'spec': {}}, format='json')
+    assert resp.json()['archived_at'] is None
+    assert _resource(anna, 'fresh').archived_at is None
+
+
+def test_archive_and_restore_keep_folders_and_last_edit(anna):
+    c = _client(anna)
+    scene = Scene.objects.create(title='Old', owner=anna)
+    res = _resource(anna, 'old-data')
+    folder = _mkdir(c, 'Past')
+    c.post(f'{API}/folders/place/', {'folder': folder['id'], 'scenes': [str(scene.pk)],
+                                     'resources': [str(res.pk)]}, format='json')
+    edited = Scene.objects.get(pk=scene.pk).updated_at
+
+    resp = _archive(c, True, [scene], [res])
+    assert resp.status_code == 200 and resp.json()['changed'] == 2
+    scene.refresh_from_db(); res.refresh_from_db()
+    assert scene.is_archived and res.archived_at is not None
+    assert scene.updated_at == edited
+    assert FolderEntry.objects.filter(owner=anna, folder_id=folder['id']).count() == 2
+
+    first = scene.archived_at
+    assert _archive(c, True, [scene]).json()['changed'] == 0  # already archived
+    scene.refresh_from_db()
+    assert scene.archived_at == first
+
+    assert _archive(c, False, [scene], [res]).json()['changed'] == 2
+    scene.refresh_from_db()
+    assert scene.archived_at is None
+    assert FolderEntry.objects.get(scene=scene).folder_id is not None
+
+
+def test_only_owner_or_manager_can_archive(anna, bruno, boss):
+    scene = Scene.objects.create(title='Anna', owner=anna, is_public=True)
+    res = _resource(anna, 'anna-data')
+    assert _archive(_client(bruno), True, [scene]).status_code == 403
+    assert _archive(_client(bruno), True, resources=[res]).status_code == 403
+    assert _archive(_client(boss), True, [scene], [res]).status_code == 200
+    # A scene-scoped resource with no creator belongs to the scene's owner.
+    scoped = Resource.objects.create(
+        slug='scoped', extension='.txt', scope='scene', scene=scene, display_name='scoped.txt',
+        storage_path='/nonexistent/scoped.txt')
+    assert _archive(_client(anna), True, resources=[scoped]).status_code == 200
+
+
+def test_archive_rejects_bad_input(anna):
+    c = _client(anna)
+    scene = Scene.objects.create(title='S', owner=anna)
+    resp = c.post(f'{API}/folders/archive/', {'archived': 'yes', 'scenes': [str(scene.pk)]},
+                  format='json')
+    assert resp.status_code == 400
+    resp = c.post(f'{API}/folders/archive/', {'scenes': ['not-a-uuid']}, format='json')
+    assert resp.status_code == 400
+
+
+def test_folder_items_filter_by_archived(anna):
+    c = _client(anna)
+    current = Scene.objects.create(title='Current', owner=anna)
+    old = Scene.objects.create(title='Old', owner=anna)
+    folder = _mkdir(c, 'Mixed')
+    c.post(f'{API}/folders/place/', {'folder': folder['id'],
+                                     'scenes': [str(current.pk), str(old.pk)]}, format='json')
+    _archive(c, True, [old])
+
+    def titles(**q):
+        data = c.get(f'{API}/folders/items/', {'folder': folder['id'], **q}).json()
+        return sorted(s['title'] for s in data['scenes'])
+
+    assert titles() == ['Current', 'Old']
+    assert titles(archived='all') == ['Current', 'Old']
+    assert titles(archived='false') == ['Current']
+    assert titles(archived='true') == ['Old']
+    rows = c.get(f'{API}/folders/items/', {'archived': 'true'}).json()['scenes']
+    assert rows[0]['archived_at'] and rows[0]['folder_path'] == ['Mixed']
+    assert c.get(f'{API}/folders/items/', {'archived': 'maybe'}).status_code == 400
+
+
+def test_folder_list_counts_items_matching_the_view(anna):
+    c = _client(anna)
+    s1 = Scene.objects.create(title='S1', owner=anna)
+    s2 = Scene.objects.create(title='S2', owner=anna)
+    res = _resource(anna, 'r1')
+    top = _mkdir(c, 'Top')
+    sub = _mkdir(c, 'Sub', parent=top['id'])
+    c.post(f'{API}/folders/place/', {'folder': top['id'], 'scenes': [str(s1.pk)]}, format='json')
+    c.post(f'{API}/folders/place/', {'folder': sub['id'], 'scenes': [str(s2.pk)],
+                                     'resources': [str(res.pk)]}, format='json')
+    _archive(c, True, [s2])
+
+    def counts(**q):
+        return {f['name']: f['count'] for f in c.get(f'{API}/folders/', q).json()}
+
+    assert counts() == {'Top': 1, 'Sub': 2}
+    assert counts(archived='true') == {'Top': 0, 'Sub': 1}
+    assert counts(archived='false') == {'Top': 1, 'Sub': 1}
+    assert counts(archived='false', kind='scene') == {'Top': 1, 'Sub': 0}
+    assert counts(archived='true', kind='resource') == {'Top': 0, 'Sub': 0}
+
+
+def test_plain_lists_filter_by_archived(anna):
+    c = _client(anna)
+    Scene.objects.create(title='Current', owner=anna)
+    old = Scene.objects.create(title='Old', owner=anna)
+    _resource(anna, 'kept')
+    gone = _resource(anna, 'shelved')
+    _archive(c, True, [old], [gone])
+    mine = lambda **q: sorted(s['title'] for s in c.get(f'{API}/scenes/mine/', q).json())  # noqa: E731
+    assert mine() == ['Current', 'Old']
+    assert mine(archived='false') == ['Current']
+    assert mine(archived='true') == ['Old']
+    slugs = [r['slug'] for r in c.get(f'{API}/resources/', {'archived': 'false'}).json()]
+    assert slugs == ['kept']
+    assert c.get(f'{API}/resources/', {'archived': 'nope'}).status_code == 400
+
+
+def test_archived_scene_still_opens_and_saves(anna):
+    c = _client(anna)
+    scene = Scene.objects.create(title='Old', owner=anna)
+    _archive(c, True, [scene])
+    assert c.get(f'{API}/scenes/{scene.pk}/').status_code == 200
+    resp = c.patch(f'{API}/scenes/{scene.pk}/', {'title': 'Old, edited', 'archived_at': None},
+                   format='json')
+    assert resp.status_code == 200
+    scene.refresh_from_db()
+    assert scene.title == 'Old, edited' and scene.is_archived  # archived_at is read-only

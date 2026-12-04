@@ -67,7 +67,7 @@ noid/
 │   ├── scenes/              Django app: Scene + SceneRun models, CRUD, ZIP, proxy
 │   ├── editor/              Django app: CatalogView + scratch PlayView (v1 compat)
 │   ├── resources/           Django app: Resource model, upload/read/write_csv, provenance
-│   ├── folders/             Django app: virtual folders + management tool API
+│   ├── folders/             Django app: virtual folders, archive + management tool API
 │   └── static/              editor.html and built frontend assets
 │
 ├── processing/              FastAPI server — Processing Machine
@@ -109,7 +109,7 @@ Moved to the repository root when the server became shared:
 | Proxy to Processing Machine | `authoring/scenes/views.py` |
 | Scratch runner (raw JSON) | `authoring/editor/views.py` |
 | Resource provenance + post-run scan | `authoring/resources/provenance.py` |
-| Virtual folders, filing, manager listing | `authoring/folders/services.py` |
+| Virtual folders, filing, archive, manager listing | `authoring/folders/services.py` |
 | SceneRegistry singleton | `noid_runner/registry.py` |
 | Warm worker pool | `processing/app/worker.py` |
 | FastAPI route handlers | `processing/app/routes/` |

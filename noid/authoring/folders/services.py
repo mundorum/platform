@@ -1,4 +1,4 @@
-"""Folder logic: trees, permissions, filing items, listing a folder's items.
+"""Folder logic: trees, permissions, filing items, archiving, listing items.
 
 A *space* names a tree from the requesting user's point of view:
 ``'mine'`` is the user's own tree, ``'managed'`` the managers' shared tree.
@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
+from django.utils import timezone
 
 from resources.models import Resource
 from scenes.models import Scene
@@ -217,13 +218,96 @@ def file_next_to_scene(user, scene: Scene, resources) -> None:
     place(user, folder, [r for r in resources if r.pk not in filed])
 
 
+# ── archive ───────────────────────────────────────────────────────────────────
+#
+# Archiving is organizational only: an archived scene or resource keeps its
+# folders, address and content, and opens, saves, runs and plays like a
+# current one. It is a property of the item (not of a tree), so it shows the
+# same for its author, the managers and anyone who filed it.
+
+def parse_archived(raw):
+    """Turn an `archived` query value into True, False or None (= both)."""
+    value = str(raw if raw is not None else '').strip().lower()
+    if value in ('', 'all', 'any'):
+        return None
+    if value in ('true', '1', 'yes'):
+        return True
+    if value in ('false', '0', 'no'):
+        return False
+    raise FolderError(f'Unknown archived filter {raw!r} (expected true, false or all).')
+
+
+def filter_archived(qs, archived, prefix=''):
+    """Keep archived items (True), current ones (False) or both (None)."""
+    if archived is None:
+        return qs
+    return qs.filter(**{f'{prefix}archived_at__isnull': not archived})
+
+
+def item_owner(item):
+    """The user an item belongs to: a scene's owner; a resource's creator,
+    else the owner of the scene it is scoped to."""
+    if isinstance(item, Scene):
+        return item.owner
+    if item.created_by_id:
+        return item.created_by
+    return item.scene.owner if item.scene_id else None
+
+
+def can_archive(user, item) -> bool:
+    """Owners archive their own items; managers archive anyone's."""
+    if is_manager(user):
+        return True
+    owner = item_owner(item)
+    return owner is not None and owner.pk == getattr(user, 'pk', None)
+
+
+def set_archived(targets, archived: bool) -> int:
+    """Archive (or restore) scenes and resources; return how many changed state.
+
+    Uses queryset updates so `updated_at` is untouched: archiving does not
+    reorder lists sorted by last edit. Re-archiving keeps the first date.
+    """
+    stamp = timezone.now() if archived else None
+    changed = 0
+    for model in (Scene, Resource):
+        ids = [t.pk for t in targets if isinstance(t, model)]
+        if ids:
+            changed += model.objects.filter(pk__in=ids, archived_at__isnull=archived) \
+                .update(archived_at=stamp)
+    return changed
+
+
 # ── listing ───────────────────────────────────────────────────────────────────
 
-def items(user, owner, *, folder='all', author=None, kind=None, search=''):
+def folder_counts(owner, *, archived=None, kind=None) -> dict:
+    """Map folder id → number of items directly in it, in `owner`'s tree.
+
+    `archived` and `kind` filter like in :func:`items`; folders with no
+    matching item are absent from the map.
+    """
+    entries = entries_of(owner)
+    if kind == 'scene':
+        entries = filter_archived(entries.filter(scene__isnull=False), archived, 'scene__')
+    elif kind == 'resource':
+        entries = filter_archived(entries.filter(resource__isnull=False), archived, 'resource__')
+    elif kind:
+        raise FolderError(f'Unknown kind {kind!r} (expected "scene" or "resource").')
+    elif archived is not None:
+        # Each entry holds one kind; the other side's join is NULL, so test both.
+        entries = entries.filter(
+            Q(scene__isnull=False, scene__archived_at__isnull=not archived)
+            | Q(resource__isnull=False, resource__archived_at__isnull=not archived))
+    rows = entries.order_by().values('folder').annotate(n=Count('id')).values_list('folder', 'n')
+    return dict(rows)
+
+
+def items(user, owner, *, folder='all', author=None, kind=None, search='', archived=None):
     """Return (scenes, resources, truncated) visible in `owner`'s tree.
 
     folder: 'all' (every item of the tree's population), 'unfiled' (items
     without a folder in this tree) or a Folder (items directly in it).
+    archived: True (archived only), False (current only) or None (both).
 
     The population of a user's tree is what they own (their scenes, the
     resources they created or that belong to their scenes) plus whatever
@@ -258,6 +342,8 @@ def items(user, owner, *, folder='all', author=None, kind=None, search=''):
     if search:
         scenes = scenes.filter(title__icontains=search)
         resources = resources.filter(Q(display_name__icontains=search) | Q(slug__icontains=search))
+    scenes = filter_archived(scenes, archived)
+    resources = filter_archived(resources, archived)
     if kind == 'scene':
         resources = resources.none()
     elif kind == 'resource':

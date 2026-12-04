@@ -5,6 +5,7 @@ Views only parse requests and shape responses; folders/services.py decides.
 from django.contrib.auth import get_user_model
 from django.db.models import Count, Q
 from rest_framework import status, viewsets
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -31,14 +32,45 @@ def _error(exc: services.FolderError) -> Response:
     raise exc
 
 
+def filter_archived_param(request, qs):
+    """Apply a list's `?archived=true|false|all` to a Scene or Resource queryset.
+
+    Used by the plain scene and resource lists too; omitted means both.
+    """
+    try:
+        return services.filter_archived(qs, services.parse_archived(request.query_params.get('archived')))
+    except services.FolderError as exc:
+        raise ValidationError({'archived': str(exc)}) from None
+
+
 def _parent(user, raw):
     return None if raw in (None, '', 'root') else services.get_folder(user, raw)
+
+
+def _items_of(data) -> list:
+    """The scenes and resources named by a body's `scenes` and `resources` id lists."""
+    scene_ids = list(data.get('scenes') or [])
+    res_ids = list(data.get('resources') or [])
+    try:
+        found = list(Scene.objects.filter(pk__in=scene_ids).select_related('owner')) + \
+            list(Resource.objects.filter(pk__in=res_ids).select_related('created_by', 'scene__owner'))
+    except Exception:
+        raise services.FolderError('Invalid scene or resource id.') from None
+    if len(found) != len(set(map(str, scene_ids))) + len(set(map(str, res_ids))):
+        raise services.FolderNotFound('Some scenes or resources were not found.')
+    return found
+
+
+def _label(item) -> str:
+    return getattr(item, 'title', None) or item.display_name
 
 
 class FolderViewSet(viewsets.ModelViewSet):
     """Folders of the user's own tree, or of the managed tree (managers).
 
-    GET    /folders/?space=mine|managed   flat list, each with its path
+    GET    /folders/?space=mine|managed   flat list, each with its path and
+           [&archived=true|false|all]     the count of items directly in it
+           [&kind=scene|resource]         that match archived and kind
     POST   /folders/                      {space, name, parent?}
     PATCH  /folders/{id}/                 {name?, parent?}  (parent null = root)
     DELETE /folders/{id}/                 subfolders go too; items become unfiled
@@ -55,11 +87,15 @@ class FolderViewSet(viewsets.ModelViewSet):
 
     def list(self, request):
         try:
-            owner = services.tree_owner(request.user, request.query_params.get('space', 'mine'))
+            p = request.query_params
+            owner = services.tree_owner(request.user, p.get('space', 'mine'))
+            counts = services.folder_counts(
+                owner, archived=services.parse_archived(p.get('archived')),
+                kind=p.get('kind') or None)
         except services.FolderError as exc:
             return _error(exc)
         folders = services.folders_of(owner).order_by('name')
-        ctx = {'paths': services.paths_of(owner)}
+        ctx = {'paths': services.paths_of(owner), 'counts': counts}
         return Response(FolderSerializer(folders, many=True, context=ctx).data)
 
     def create(self, request):
@@ -108,30 +144,46 @@ class FolderPlaceView(APIView):
             folder = _parent(request.user, data.get('folder'))
             if folder is not None and folder.owner_id != (owner.pk if owner else None):
                 raise services.FolderError('The folder belongs to another space.')
-            scene_ids = list(data.get('scenes') or [])
-            res_ids = list(data.get('resources') or [])
-            try:
-                found = list(Scene.objects.filter(pk__in=scene_ids)) + \
-                    list(Resource.objects.filter(pk__in=res_ids))
-            except Exception:
-                raise services.FolderError('Invalid scene or resource id.') from None
-            if len(found) != len(set(map(str, scene_ids))) + len(set(map(str, res_ids))):
-                raise services.FolderNotFound('Some scenes or resources were not found.')
+            found = _items_of(data)
             for item in found:
                 if not services.can_file(request.user, owner, item):
-                    raise services.FolderPermissionError(
-                        f'You cannot file "{getattr(item, "title", None) or item.display_name}" here.')
+                    raise services.FolderPermissionError(f'You cannot file "{_label(item)}" here.')
             count = services.place(owner, folder, found)
         except services.FolderError as exc:
             return _error(exc)
         return Response({'placed': count, 'folder': str(folder.pk) if folder else None})
 
 
+class ArchiveView(APIView):
+    """POST /folders/archive/ — archive or restore scenes and resources.
+
+    Body: {archived: true|false, scenes: [id…], resources: [id…]}.
+    Owners archive their own items, managers anyone's. Folders are kept.
+    """
+
+    def post(self, request):
+        data = request.data
+        try:
+            archived = data.get('archived', True)
+            if not isinstance(archived, bool):
+                raise services.FolderError('archived must be true or false.')
+            found = _items_of(data)
+            for item in found:
+                if not services.can_archive(request.user, item):
+                    raise services.FolderPermissionError(
+                        f'Only its owner or a manager can archive "{_label(item)}".')
+            changed = services.set_archived(found, archived)
+        except services.FolderError as exc:
+            return _error(exc)
+        return Response({'changed': changed, 'archived': archived})
+
+
 class FolderItemsView(APIView):
     """GET /folders/items/ — the scenes and resources of a folder.
 
     Query: space=mine|managed, folder=all|unfiled|<id> (default all),
-    author=<user id>, kind=scene|resource, search=<text>.
+    author=<user id>, kind=scene|resource, search=<text>,
+    archived=true|false|all (default all: archived and current).
     """
 
     def get(self, request):
@@ -148,6 +200,7 @@ class FolderItemsView(APIView):
             scenes, resources, truncated = services.items(
                 request.user, owner, folder=folder, author=author,
                 kind=p.get('kind') or None, search=p.get('search', '').strip(),
+                archived=services.parse_archived(p.get('archived')),
             )
         except services.FolderError as exc:
             return _error(exc)

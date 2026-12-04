@@ -17,6 +17,9 @@ class Scene(models.Model):
         related_name='scenes',
     )
     is_public = models.BooleanField(default=False)
+    # NULL = current. Archiving only hides the scene from the default lists;
+    # an archived scene opens, saves, runs and plays like any other.
+    archived_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -25,6 +28,10 @@ class Scene(models.Model):
 
     def __str__(self):
         return f'{self.title} ({self.id})'
+
+    @property
+    def is_archived(self) -> bool:
+        return self.archived_at is not None
 
 
 class SceneRun(models.Model):

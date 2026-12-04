@@ -24,13 +24,13 @@ class ResourceSerializer(serializers.ModelSerializer):
             'size_bytes', 'size_human', 'sha256',
             'created_by', 'created_by_name',
             'origin', 'source_scene', 'source_scene_title', 'source_run', 'provenance',
-            'created_at', 'updated_at',
+            'archived_at', 'created_at', 'updated_at',
         ]
         read_only_fields = [
             'id', 'address', 'mime_type', 'size_bytes', 'sha256',
             'created_by', 'created_by_name',
             'origin', 'source_scene', 'source_scene_title', 'source_run', 'provenance',
-            'created_at', 'updated_at',
+            'archived_at', 'created_at', 'updated_at',
         ]
 
     def get_size_human(self, obj) -> str:

@@ -8,11 +8,17 @@ from .models import Folder
 class FolderSerializer(serializers.ModelSerializer):
     space = serializers.ReadOnlyField()
     path = serializers.SerializerMethodField()
+    count = serializers.SerializerMethodField()
 
     class Meta:
         model = Folder
-        fields = ['id', 'name', 'parent', 'space', 'path', 'created_at', 'updated_at']
+        fields = ['id', 'name', 'parent', 'space', 'path', 'count', 'created_at', 'updated_at']
         read_only_fields = fields
+
+    def get_count(self, obj) -> int | None:
+        """Items directly in the folder that match the list's filters (list only)."""
+        counts = self.context.get('counts')
+        return None if counts is None else counts.get(obj.pk, 0)
 
     def get_path(self, obj) -> list[str]:
         paths = self.context.get('paths')
@@ -34,6 +40,7 @@ def scene_item(scene, folder_id, paths) -> dict:
         'owner': scene.owner_id,
         'owner_name': user_label(scene.owner),
         'is_public': scene.is_public,
+        'archived_at': scene.archived_at,
         'created_at': scene.created_at,
         'updated_at': scene.updated_at,
         'folder': folder_id,

@@ -1,7 +1,9 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
-from .views import FolderItemsView, FolderPlaceView, FolderViewSet, ManageAuthorsView
+from .views import (
+    ArchiveView, FolderItemsView, FolderPlaceView, FolderViewSet, ManageAuthorsView,
+)
 
 router = DefaultRouter()
 router.register('', FolderViewSet, basename='folder')
@@ -10,6 +12,7 @@ router.register('', FolderViewSet, basename='folder')
 folder_patterns = [
     path('place/', FolderPlaceView.as_view(), name='folder-place'),
     path('items/', FolderItemsView.as_view(), name='folder-items'),
+    path('archive/', ArchiveView.as_view(), name='folder-archive'),
 ] + router.urls
 
 manage_patterns = [
