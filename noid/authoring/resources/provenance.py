@@ -54,10 +54,18 @@ _MULTI_DASH = re.compile(r'-{2,}')
 # ── small helpers ─────────────────────────────────────────────────────────────
 
 def normalize_slug_part(name: str) -> str:
-    s = name.lower().replace('_', '-').replace(' ', '-')
-    s = _SLUG_UNSAFE.sub('', s)
-    s = _MULTI_DASH.sub('-', s)
-    return s.strip('-/')
+    """Normalize one slug segment. A leading dot is kept: it marks the
+    resource hidden (see resources.models). '.' and '..' become empty."""
+    hidden = name.startswith('.')
+    s = name.lstrip('.').lower().replace('_', '-').replace(' ', '-')
+    s = _SLUG_UNSAFE.sub('', s).replace('/', '')
+    s = _MULTI_DASH.sub('-', s).strip('-')
+    return '.' + s if hidden and s else s
+
+
+def normalize_slug(path: str) -> str:
+    """Normalize a slug path segment by segment, dropping empty segments."""
+    return '/'.join(p for p in (normalize_slug_part(x) for x in path.split('/')) if p)
 
 
 def file_sha256(path: Path) -> str:
@@ -270,7 +278,7 @@ def _create_found(file_path: Path, abs_path: str, root_dir: Path, scope: str,
                   spec) -> Resource | None:
     ext = file_path.suffix.lower()
     rel_parts = list(file_path.relative_to(root_dir).parts[:-1])
-    slug = '/'.join(normalize_slug_part(p) for p in rel_parts + [file_path.stem] if p)
+    slug = normalize_slug('/'.join(rel_parts + [file_path.stem]))
     if not slug:
         slug = normalize_slug_part(file_path.stem) or 'file'
     mime = mimetypes.guess_type(abs_path)[0] or ''

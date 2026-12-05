@@ -32,15 +32,20 @@ def _error(exc: services.FolderError) -> Response:
     raise exc
 
 
+def parse_flag_param(request, name):
+    """Read a list's `?<name>=true|false|all` (400 on anything else)."""
+    try:
+        return services.parse_flag(request.query_params.get(name), name)
+    except services.FolderError as exc:
+        raise ValidationError({name: str(exc)}) from None
+
+
 def filter_archived_param(request, qs):
     """Apply a list's `?archived=true|false|all` to a Scene or Resource queryset.
 
     Used by the plain scene and resource lists too; omitted means both.
     """
-    try:
-        return services.filter_archived(qs, services.parse_archived(request.query_params.get('archived')))
-    except services.FolderError as exc:
-        raise ValidationError({'archived': str(exc)}) from None
+    return services.filter_archived(qs, parse_flag_param(request, 'archived'))
 
 
 def _parent(user, raw):
@@ -70,7 +75,8 @@ class FolderViewSet(viewsets.ModelViewSet):
 
     GET    /folders/?space=mine|managed   flat list, each with its path and
            [&archived=true|false|all]     the count of items directly in it
-           [&kind=scene|resource]         that match archived and kind
+           [&kind=scene|resource]         that match archived, kind and hidden
+           [&hidden=true|false|all]
     POST   /folders/                      {space, name, parent?}
     PATCH  /folders/{id}/                 {name?, parent?}  (parent null = root)
     DELETE /folders/{id}/                 subfolders go too; items become unfiled
@@ -91,7 +97,7 @@ class FolderViewSet(viewsets.ModelViewSet):
             owner = services.tree_owner(request.user, p.get('space', 'mine'))
             counts = services.folder_counts(
                 owner, archived=services.parse_archived(p.get('archived')),
-                kind=p.get('kind') or None)
+                kind=p.get('kind') or None, hidden=services.parse_flag(p.get('hidden'), 'hidden'))
         except services.FolderError as exc:
             return _error(exc)
         folders = services.folders_of(owner).order_by('name')
@@ -183,7 +189,8 @@ class FolderItemsView(APIView):
 
     Query: space=mine|managed, folder=all|unfiled|<id> (default all),
     author=<user id>, kind=scene|resource, search=<text>,
-    archived=true|false|all (default all: archived and current).
+    archived=true|false|all (default all: archived and current),
+    hidden=true|false|all (default all: hidden resources and the others).
     """
 
     def get(self, request):
@@ -201,6 +208,7 @@ class FolderItemsView(APIView):
                 request.user, owner, folder=folder, author=author,
                 kind=p.get('kind') or None, search=p.get('search', '').strip(),
                 archived=services.parse_archived(p.get('archived')),
+                hidden=services.parse_flag(p.get('hidden'), 'hidden'),
             )
         except services.FolderError as exc:
             return _error(exc)

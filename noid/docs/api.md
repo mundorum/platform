@@ -88,7 +88,7 @@ under `SHARED_RESOURCES_DIR/`.
 
 | Method | Path | Body | Description |
 |--------|------|------|-------------|
-| `GET` | `/noid/api/resources/` | query: `scope?`, `scene_id?`, `type?`, `tag?`, `search?`, `origin?`, `source_scene?`, `archived=true\|false\|all?` | List resources (every user sees every resource) |
+| `GET` | `/noid/api/resources/` | query: `scope?`, `scene_id?`, `type?`, `tag?`, `search?`, `origin?`, `source_scene?`, `archived=true\|false\|all?`, `hidden=true\|false\|all?` | List resources (every user sees every resource) |
 | `POST` | `/noid/api/resources/` | multipart (`file`, `scope`, `scene_id?`, `slug?`, `folder?`, ...) | Upload a file; 409 if the address already exists. `folder` files it in one of your folders |
 | `GET` | `/noid/api/resources/{id}/download/` | — | Download the raw file |
 | `GET` | `/noid/api/resources/read/` | query: `address`, `scene_id?` | Return UTF-8 text content: `{content, address, resource_type}` |
@@ -107,7 +107,7 @@ with a real CSV writer and always appends `.csv` itself — the caller supplies
 // request
 {
   "scope": "scene",           // "scene" | "shared"
-  "name": "results",          // [A-Za-z0-9_-]+ only — no dots, no slashes (this becomes the Resource slug)
+  "name": "results",          // \.?[A-Za-z0-9_-]+ only — one optional leading dot (hidden), no slashes (this becomes the Resource slug)
   "columns": ["age", "risk"],
   "rows": [["45", "12.3"], ["61", "28.9"]],
   "scene_id": "…",            // required when scope="scene"; with scope="shared" it is recorded as provenance
@@ -128,11 +128,33 @@ text, not validated beyond being cast to a string.
 ```
 
 Validation (400 on any failure — rejected, never silently sanitized): `name`
-against `^[A-Za-z0-9_-]{1,200}$`; up to 200 columns, 50,000 rows, 20,000 chars/cell,
+against `^\.?[A-Za-z0-9_-]{1,200}$` (a leading `.` writes a hidden resource); up to 200 columns, 50,000 rows, 20,000 chars/cell,
 10 MB serialized; every row must match the column count exactly. Cells starting
 with `=`, `+`, `-`, or `@` are prefixed with `'` (CSV/formula-injection guard).
 Unlike the upload endpoint, this action **upserts** — a second call with the same
 `(scope, name)` overwrites, since it's meant to be called once per app run.
+
+#### Hidden resources
+
+As in Linux, a resource is **hidden** when a segment of its slug starts with
+a dot: `shared:.notes.txt`, `scene:.cache/run.csv` (everything under a
+dot-folder is hidden too). Hidden is derived from the address, never stored,
+so a resource is hidden from its conception: an upload named `.notes.txt`, a
+run that writes `data/.cache/…`, or an app calling `writeCsv('.answers', …)`.
+The display name plays no part: rename the slug to change it. Resources
+carry a read-only `hidden` flag.
+
+Hidden resources behave like any other: their address resolves, scenes use
+them, and they can be filed, archived, downloaded and deleted. Lists leave
+them out only when asked to (`hidden=false`); the editor asks by default and
+offers **Show hidden** in the Resources modal and the management tool.
+`hidden=true` lists hidden resources only.
+
+Slugs keep one leading dot per segment and drop `.` and `..` segments; other
+dots are removed as before. A file name's extension is its last `.xxx`
+unless that dot starts the name: `.env` is a hidden resource with no
+extension, `.notes.txt` a hidden `.txt`. Resources registered before this
+rule lost their leading dot when slugged, so they stay visible.
 
 #### Provenance
 
@@ -171,12 +193,12 @@ Backed by `folders/models.py` (`Folder`, `FolderEntry`), with all logic in
 
 | Method | Path | Body / query | Description |
 |--------|------|--------------|-------------|
-| `GET` | `/noid/api/folders/` | `space=mine\|managed`, `archived?`, `kind?` | Flat list of the tree's folders: `{id, name, parent, space, path: [names…], count}`. `count` = items directly in the folder that match `archived` and `kind` |
+| `GET` | `/noid/api/folders/` | `space=mine\|managed`, `archived?`, `kind?`, `hidden?` | Flat list of the tree's folders: `{id, name, parent, space, path: [names…], count}`. `count` = items directly in the folder that match `archived`, `kind` and `hidden` |
 | `POST` | `/noid/api/folders/` | `{space, name, parent?}` | Create a folder; names are unique among siblings, max 120 chars, no `/` |
 | `PATCH` | `/noid/api/folders/{id}/` | `{name?, parent?}` | Rename and/or move (`parent: null` = top level); cycles are rejected |
 | `DELETE` | `/noid/api/folders/{id}/` | — | Delete with subfolders; items become unfiled |
 | `POST` | `/noid/api/folders/place/` | `{space, folder: id\|null, scenes: [ids], resources: [ids]}` | File items in a folder (`null` unfiles them). Each item leaves its previous folder in that tree |
-| `GET` | `/noid/api/folders/items/` | `space`, `folder=all\|unfiled\|{id}`, `author?`, `kind=scene\|resource?`, `search?`, `archived=true\|false\|all?` | `{scenes, resources, truncated}`. Each item carries `kind`, `owner`, `owner_name`, `folder`, `folder_path`, `archived_at`. At most 500 of each kind |
+| `GET` | `/noid/api/folders/items/` | `space`, `folder=all\|unfiled\|{id}`, `author?`, `kind=scene\|resource?`, `search?`, `archived=true\|false\|all?`, `hidden=true\|false\|all?` | `{scenes, resources, truncated}`. Each item carries `kind`, `owner`, `owner_name`, `folder`, `folder_path`, `archived_at`. At most 500 of each kind |
 | `POST` | `/noid/api/folders/archive/` | `{archived: true\|false, scenes: [ids], resources: [ids]}` | Archive or restore items: `{changed, archived}`. Owners archive their own items, managers anyone's (else 403) |
 
 What a tree lists (`folder=all`): in `mine`, your scenes, the resources you

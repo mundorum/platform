@@ -2095,8 +2095,8 @@ select.prop-val { padding: 3px 4px; }
 }
 .fv-bulk .fv-move { max-width: 220px; }
 .fv-bulk .res-chip { background: var(--c-surface); }
-/* archive: Current / Archived / All filter, archived items */
-.fv-archived-pill {
+/* archive filter, archived items; muted pills (archived, hidden) */
+.fv-muted-pill {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -2107,6 +2107,7 @@ select.prop-val { padding: 3px 4px; }
   font-size: 10px;
 }
 .res-row.archived .res-name { color: var(--c-muted); }
+.res-row.hidden-res .res-name { font-style: italic; }
 .res-row.archived .res-icon { opacity: 0.6; }
 .fv-row .fv-name.dim { color: var(--c-muted); }
 .fv-section-label {
@@ -2226,6 +2227,11 @@ button.tb-archived-pill:hover { color: var(--c-accent); border-color: var(--c-ac
                 <i class="ti ti-folders"></i> My folders
               </button>
             </div>
+            <!-- hidden (dot-prefixed) resources -->
+            <button class="res-chip" :class="{active:resFv.showHidden}" @click="toggleHidden(resFv)"
+                title="Hidden resources have a name segment starting with a dot (shared:.notes.txt)">
+                <i class="ti" :class="resFv.showHidden ? 'ti-eye' : 'ti-eye-off'"></i> Show hidden
+              </button>
             <!-- archive filter (both views) -->
             <div class="res-chip-group" title="Archived items keep their folders and still open, run and play">
                 <button class="res-chip" :class="{active:resFv.status==='current'}" @click="setArchiveFilter(resFv,'current')">Current</button>
@@ -2271,7 +2277,7 @@ button.tb-archived-pill:hover { color: var(--c-accent); border-color: var(--c-ac
               </div>
               <div v-else class="res-grid">
                 <template v-for="r in resRows" :key="r.id">
-                  <div class="res-row" :class="{archived: r.archived_at}" :draggable="resView==='folders' ? 'true' : 'false'"
+                  <div class="res-row" :class="{archived: r.archived_at, 'hidden-res': r.hidden}" :draggable="resView==='folders' ? 'true' : 'false'"
                     @dragstart="resView==='folders' && dragItems($event, resFv, {kind:'resource', id:r.id})">
                     <div class="res-icon" :class="r.resource_type">
                       <i class="ti" :class="resTypeIcon(r.resource_type)"></i>
@@ -2283,7 +2289,8 @@ button.tb-archived-pill:hover { color: var(--c-accent); border-color: var(--c-ac
                         <span>[[ r.size_human ]]</span>
                         <span>[[ r.scope ]]</span>
                         <span v-if="resView==='all' && r.created_by_name">[[ r.created_by_name ]]</span>
-                        <span v-if="r.archived_at" class="fv-archived-pill" :title="'Archived ' + fmtWhen(r.archived_at)"><i class="ti ti-archive"></i>archived</span>
+                        <span v-if="r.hidden" class="fv-muted-pill" title="Hidden: its name starts with a dot"><i class="ti ti-eye-off"></i>hidden</span>
+                        <span v-if="r.archived_at" class="fv-muted-pill" :title="'Archived ' + fmtWhen(r.archived_at)"><i class="ti ti-archive"></i>archived</span>
                         <span v-if="resView==='folders' && resFv.sel==='all' && r.folder_path && r.folder_path.length" class="fv-folder-pill"><i class="ti ti-folder"></i>[[ r.folder_path.join(' / ') ]]</span>
                         <span v-for="tag in r.tags" :key="tag" class="res-tag-pill">[[ tag ]]</span>
                       </div>
@@ -2397,6 +2404,8 @@ button.tb-archived-pill:hover { color: var(--c-accent); border-color: var(--c-ac
                   @input="resStatus=''">
                 <div class="upload-addr-preview" v-if="resUpload.slug">
                   [[ resUpload.scope ]]:[[ resUpload.slug ]][[ resUpload.ext ]]
+                  <span v-if="isHiddenSlug(resUpload.slug)" class="fv-muted-pill" style="margin-left:6px"
+                    title="A name segment starting with a dot hides the resource from the lists unless Show hidden is on"><i class="ti ti-eye-off"></i>hidden</span>
                 </div>
               </div>
               <div class="upload-field" style="flex:2">
@@ -2660,7 +2669,7 @@ button.tb-archived-pill:hover { color: var(--c-accent); border-color: var(--c-ac
                     <div class="res-meta">
                       <span>[[ fmtDate(s.updated_at) ]]</span>
                       <span v-if="s.id===savedSceneId" class="res-tag-pill" title="Open in the editor">open</span>
-                      <span v-if="s.archived_at" class="fv-archived-pill" :title="'Archived ' + fmtWhen(s.archived_at)"><i class="ti ti-archive"></i>archived</span>
+                      <span v-if="s.archived_at" class="fv-muted-pill" :title="'Archived ' + fmtWhen(s.archived_at)"><i class="ti ti-archive"></i>archived</span>
                       <span v-if="s.is_public" class="res-tag-pill" style="background:var(--c-tag-place-bg);color:var(--c-tag-place)">public</span>
                       <span v-if="!isMine(s)" class="fv-owner-pill" title="Someone else's public scene you filed">[[ s.owner_name ]]</span>
                       <span v-if="sceneFv.sel==='all' && s.folder_path.length" class="fv-folder-pill"><i class="ti ti-folder"></i>[[ s.folder_path.join(' / ') ]]</span>
@@ -2784,6 +2793,10 @@ button.tb-archived-pill:hover { color: var(--c-accent); border-color: var(--c-ac
                 <button class="res-chip" :class="{active:mgrFv.status==='archived'}" @click="setArchiveFilter(mgrFv,'archived')"><i class="ti ti-archive"></i> Archived</button>
                 <button class="res-chip" :class="{active:mgrFv.status==='all'}" @click="setArchiveFilter(mgrFv,'all')" title="Current and archived">Both</button>
               </div>
+              <button class="res-chip" v-if="mgrFv.kind!=='scene'" :class="{active:mgrFv.showHidden}" @click="toggleHidden(mgrFv)"
+                title="Hidden resources have a name segment starting with a dot (shared:.notes.txt)">
+                <i class="ti" :class="mgrFv.showHidden ? 'ti-eye' : 'ti-eye-off'"></i> Show hidden
+              </button>
               <input class="res-search" style="flex:0 1 200px" v-model="mgrFv.search"
                 placeholder="search…" @input="mgrFv.picked={};loadFolderItems(mgrFv)">
             </div>
@@ -2821,7 +2834,7 @@ button.tb-archived-pill:hover { color: var(--c-accent); border-color: var(--c-ac
                       <span class="fv-owner-pill">[[ s.owner_name || 'no owner' ]]</span>
                       <span>[[ fmtDate(s.updated_at) ]]</span>
                       <span v-if="s.is_public" class="res-tag-pill" style="background:var(--c-tag-place-bg);color:var(--c-tag-place)">public</span>
-                      <span v-if="s.archived_at" class="fv-archived-pill" :title="'Archived ' + fmtWhen(s.archived_at)"><i class="ti ti-archive"></i>archived</span>
+                      <span v-if="s.archived_at" class="fv-muted-pill" :title="'Archived ' + fmtWhen(s.archived_at)"><i class="ti ti-archive"></i>archived</span>
                       <span v-if="s.folder_path.length" class="fv-folder-pill"><i class="ti ti-folder"></i>[[ s.folder_path.join(' / ') ]]</span>
                     </div>
                   </div>
@@ -2850,7 +2863,7 @@ button.tb-archived-pill:hover { color: var(--c-accent); border-color: var(--c-ac
               <div class="res-grid">
                 <template v-for="r in mgrFv.resources" :key="r.id">
                   <div class="res-row" draggable="true"
-                    :class="{picked: mgrFv.picked['resource:'+r.id], archived: r.archived_at}"
+                    :class="{picked: mgrFv.picked['resource:'+r.id], archived: r.archived_at, 'hidden-res': r.hidden}"
                     @dragstart="dragItems($event, mgrFv, r)">
                     <input type="checkbox" class="fv-check" v-model="mgrFv.picked['resource:'+r.id]">
                     <div class="res-icon" :class="r.resource_type">
@@ -2862,7 +2875,8 @@ button.tb-archived-pill:hover { color: var(--c-accent); border-color: var(--c-ac
                       <div class="res-meta">
                         <span class="fv-owner-pill">[[ r.owner_name || 'no owner' ]]</span>
                         <span>[[ r.size_human ]]</span>
-                        <span v-if="r.archived_at" class="fv-archived-pill" :title="'Archived ' + fmtWhen(r.archived_at)"><i class="ti ti-archive"></i>archived</span>
+                        <span v-if="r.hidden" class="fv-muted-pill" title="Hidden: its name starts with a dot"><i class="ti ti-eye-off"></i>hidden</span>
+                        <span v-if="r.archived_at" class="fv-muted-pill" :title="'Archived ' + fmtWhen(r.archived_at)"><i class="ti ti-archive"></i>archived</span>
                         <span v-if="r.folder_path.length" class="fv-folder-pill"><i class="ti ti-folder"></i>[[ r.folder_path.join(' / ') ]]</span>
                       </div>
                       <div class="res-prov" v-if="provSummary(r)">
@@ -4678,13 +4692,20 @@ const app = createApp({
       scope: 'shared', scene_id: '', tagsText: '', description: '', folder: '',
     });
 
+    /* Per path segment, like the server: a leading "." is kept (it hides the resource). */
     function _resSlugify(name) {
-      return name.toLowerCase()
-        .replace(/[_\s]+/g, '-')
-        .replace(/[^a-z0-9/\-]/g, '')
-        .replace(/-+/g, '-')
-        .replace(/^-+|-+$/g, '');
+      return name.split('/').map(part => {
+        const dot = part.startsWith('.');
+        const s = part.replace(/^\.+/, '').toLowerCase()
+          .replace(/[_\s]+/g, '-')
+          .replace(/[^a-z0-9\-]/g, '')
+          .replace(/-+/g, '-')
+          .replace(/^-+|-+$/g, '');
+        return dot && s ? '.' + s : s;
+      }).filter(Boolean).join('/');
     }
+
+    function isHiddenSlug(slug) { return /(^|\/)\./.test(slug || ''); }
 
     function _resStatus(msg, ok = true) {
       resStatus.value = msg;
@@ -4696,7 +4717,7 @@ const app = createApp({
       if (!file) return;
       resUpload.file = file;
       resUpload.folder = resView.value === 'folders' && isFolderSel(resFv.sel) ? resFv.sel : '';
-      const m = file.name.match(/(\.[a-zA-Z0-9]+)$/);
+      const m = file.name.match(/(?<=[^\/])(\.[a-zA-Z0-9]+)$/);   // `.env`: no extension
       resUpload.ext  = m ? m[1].toLowerCase() : '';
       const bare = m ? file.name.slice(0, -m[1].length) : file.name;
       resUpload.slug  = _resSlugify(bare);
@@ -4720,6 +4741,7 @@ const app = createApp({
         if (resFilterType.value)  params.set('type',  resFilterType.value);
         if (resSearch.value)      params.set('search', resSearch.value);
         params.set('archived', ARCHIVED_PARAM[resFv.status]);
+        params.set('hidden', resFv.showHidden ? 'all' : 'false');
         const r = await apiFetch(`/noid/api/resources/?${params}`);
         resources.value = await r.json();
       } catch(e) {
@@ -4796,7 +4818,8 @@ const app = createApp({
           throw new Error(err.error || resp.statusText);
         }
         const created = await resp.json();
-        _resStatus(`Uploaded: ${created.address}`);
+        _resStatus(`Uploaded: ${created.address}` +
+          (created.hidden && !resFv.showHidden ? ' (hidden: turn on "Show hidden" to list it)' : ''));
         // reset form
         resUpload.file = null; resUpload.slug = ''; resUpload.display_name = '';
         resUpload.tagsText = ''; resUpload.description = ''; resUpload.scene_id = '';
@@ -5161,6 +5184,7 @@ const app = createApp({
         loading: false, truncated: false,
         author: null, search: '',
         status: 'current',     // archive filter: 'current' | 'archived' | 'all'
+        showHidden: false,     // list hidden (dot-prefixed) resources too
         picked: {},            // { 'scene:<id>' | 'resource:<id>': true }
       });
     }
@@ -5171,7 +5195,8 @@ const app = createApp({
     async function loadFolders(fv) {
       try {
         // Counts per folder follow the view's kind and archive filter.
-        const p = new URLSearchParams({ space: fv.space, archived: ARCHIVED_PARAM[fv.status] });
+        const p = new URLSearchParams({ space: fv.space, archived: ARCHIVED_PARAM[fv.status],
+                                        hidden: fv.showHidden ? 'all' : 'false' });
         if (fv.kind) p.set('kind', fv.kind);
         const r = await apiFetch(`/noid/api/folders/?${p}`);
         fv.folders = r.ok ? await r.json() : [];
@@ -5183,7 +5208,8 @@ const app = createApp({
       fv.loading = true;
       try {
         const p = new URLSearchParams({ space: fv.space, folder: fv.sel,
-                                        archived: ARCHIVED_PARAM[fv.status] });
+                                        archived: ARCHIVED_PARAM[fv.status],
+                                        hidden: fv.showHidden ? 'all' : 'false' });
         if (fv.kind)          p.set('kind', fv.kind);
         if (fv.author)        p.set('author', fv.author);
         if (fv.search.trim()) p.set('search', fv.search.trim());
@@ -5248,6 +5274,14 @@ const app = createApp({
     function setArchiveFilter(fv, status) {
       if (fv.status === status) return;
       fv.status = status;
+      fv.picked = {};
+      if (fv === resFv && resView.value !== 'folders') fetchResources();
+      else refreshFolderView(fv);
+    }
+
+    /* Hidden resources: a slug segment starting with "." (as in Linux). */
+    function toggleHidden(fv) {
+      fv.showHidden = !fv.showHidden;
       fv.picked = {};
       if (fv === resFv && resView.value !== 'folders') fetchResources();
       else refreshFolderView(fv);
@@ -6423,7 +6457,8 @@ const app = createApp({
       sceneFv, resFv, mgrFv, loadFolders, loadFolderItems, refreshFolderView,
       folderOptions, folderCrumb, itemKey, pickedCount, moveItems, onMoveSelect, dragItems,
       isFolderSel, isMine, openMySceneRow, newSceneHere, currentSceneOwner,
-      currentSceneArchived, setArchiveFilter, canArchive, archiveOne, archivePicked,
+      currentSceneArchived, setArchiveFilter, canArchive, archiveOne, archivePicked, toggleHidden,
+      isHiddenSlug,
       restoreCurrentScene,
       resView, resRows, resProvOpen, refreshResBrowse, setResView,
       provIcon, provSummary, provDetails, provHistory, openSourceScene, fmtWhen,

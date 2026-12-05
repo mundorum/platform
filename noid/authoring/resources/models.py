@@ -1,7 +1,28 @@
+import re
 import uuid
 
 from django.conf import settings
 from django.db import models
+
+# Hidden resources, as in Linux: a slug segment that starts with a dot hides
+# the resource (`shared:.notes.txt`, `scene:.cache/run.csv`). Hidden is
+# derived from the address, never stored, so a resource is hidden from its
+# conception (an upload, a run output, an app write) with no extra control.
+# Lists leave hidden resources out only when asked to (?hidden=false); the
+# editor asks by default and offers "Show hidden".
+HIDDEN_SLUG_REGEX = r'(^|/)\.'
+
+
+def is_hidden_slug(slug: str) -> bool:
+    return re.search(HIDDEN_SLUG_REGEX, slug or '') is not None
+
+
+def filter_hidden(qs, hidden, prefix=''):
+    """Keep hidden resources (True), visible ones (False) or both (None)."""
+    if hidden is None:
+        return qs
+    lookup = {f'{prefix}slug__regex': HIDDEN_SLUG_REGEX}
+    return qs.filter(**lookup) if hidden else qs.exclude(**lookup)
 
 
 class Resource(models.Model):
@@ -109,6 +130,10 @@ class Resource(models.Model):
     archived_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def is_hidden(self) -> bool:
+        return is_hidden_slug(self.slug)
 
     class Meta:
         ordering = ['scope', 'slug']

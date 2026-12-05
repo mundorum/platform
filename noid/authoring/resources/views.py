@@ -14,22 +14,24 @@ from rest_framework.decorators import action
 from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.response import Response
 
-from .models import Resource
-from .provenance import detect_type, file_sha256, record_app_write, record_upload
+from .models import Resource, filter_hidden
+from .provenance import (
+    detect_type, file_sha256, normalize_slug, record_app_write, record_upload,
+)
 from .serializers import ResourceSerializer
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 
-_EXT_RE = re.compile(r'\.[a-zA-Z0-9]+$')
-_SLUG_UNSAFE = re.compile(r'[^a-z0-9/\-]')
-_MULTI_DASH  = re.compile(r'-{2,}')
-_MULTI_SLASH = re.compile(r'/{2,}')
+# The extension is the last `.xxx`, unless that dot starts the name: as in
+# Linux, `.env` is a hidden file with no extension, `.notes.txt` a hidden .txt.
+_EXT_RE = re.compile(r'(?<=[^/])\.[a-zA-Z0-9]+$')
 
 # ── write_csv (NoidBridge) limits ───────────────────────────────────────────────
-# `name` here is deliberately stricter than the general slug: no dots, no
-# slashes, no directory indications — the server always appends `.csv`, so an
-# embedded HTML app can never control the file extension or write outside data/.
-_CSV_NAME_RE        = re.compile(r'^[A-Za-z0-9_-]{1,200}$')
+# `name` here is deliberately stricter than the general slug: no slashes, no
+# directory indications, and only one dot, as the first character (a hidden
+# resource) — the server always appends `.csv`, so an embedded HTML app can
+# never control the file extension or write outside data/.
+_CSV_NAME_RE        = re.compile(r'^\.?[A-Za-z0-9_-]{1,200}$')
 _MAX_CSV_ROWS        = 50_000
 _MAX_CSV_COLS        = 200
 _MAX_CSV_CELL_CHARS  = 20_000
@@ -37,12 +39,8 @@ _MAX_CSV_BYTES       = 10 * 1024 * 1024
 
 
 def _normalize_slug(name: str) -> str:
-    """Turn a bare filename (no extension) into a safe slug."""
-    s = name.lower().replace('_', '-').replace(' ', '-')
-    s = _SLUG_UNSAFE.sub('', s)
-    s = _MULTI_DASH.sub('-', s)
-    s = _MULTI_SLASH.sub('/', s)
-    return s.strip('-/')
+    """Turn a bare filename (no extension) into a safe slug (dot prefixes kept)."""
+    return normalize_slug(name)
 
 
 _detect_type = detect_type
@@ -95,8 +93,9 @@ class ResourceViewSet(viewsets.ModelViewSet):
         if source_scene:
             qs = qs.filter(source_scene_id=source_scene)
         if self.action == 'list':
-            from folders.views import filter_archived_param
+            from folders.views import filter_archived_param, parse_flag_param
             qs = filter_archived_param(self.request, qs)
+            qs = filter_hidden(qs, parse_flag_param(self.request, 'hidden'))
         return qs
 
     # ── upload ────────────────────────────────────────────────────────────────
@@ -313,8 +312,9 @@ class ResourceViewSet(viewsets.ModelViewSet):
 
         Body: {scope, name, columns: [str], rows: [[str|num, ...], ...],
                scene_id?, display_name?}
-        `name` must not contain `.`, `/`, or any character outside
-        [A-Za-z0-9_-] — rejected outright, never sanitized, so behavior is
+        `name` must match `^\.?[A-Za-z0-9_-]{1,200}$` (a leading `.` makes a
+        hidden resource; no other dots, no `/`) — rejected outright, never
+        sanitized, so behavior is
         predictable to the caller. `display_name` is free text (matches the
         Resource model's own distinction between `slug` and `display_name`);
         it defaults to `name` when omitted.
@@ -328,8 +328,9 @@ class ResourceViewSet(viewsets.ModelViewSet):
         name = str(data.get('name', ''))
         if not _CSV_NAME_RE.match(name):
             return Response(
-                {'error': 'name must contain only letters, digits, "-", "_" '
-                           '(no dots, slashes, or extensions)'},
+                {'error': 'name must contain only letters, digits, "-", "_", '
+                           'optionally after one leading "." (hidden); '
+                           'no other dots, slashes, or extensions'},
                 status=400,
             )
         display_name = str(data.get('display_name', '') or '').strip() or name

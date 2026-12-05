@@ -14,11 +14,12 @@ class ResourceSerializer(serializers.ModelSerializer):
     size_human = serializers.SerializerMethodField()
     created_by_name = serializers.SerializerMethodField()
     source_scene_title = serializers.SerializerMethodField()
+    hidden = serializers.BooleanField(source='is_hidden', read_only=True)
 
     class Meta:
         model = Resource
         fields = [
-            'id', 'slug', 'slug_aliases', 'extension', 'address',
+            'id', 'slug', 'slug_aliases', 'extension', 'address', 'hidden',
             'scope', 'scene',
             'display_name', 'description', 'resource_type', 'tags', 'mime_type',
             'size_bytes', 'size_human', 'sha256',
@@ -27,7 +28,7 @@ class ResourceSerializer(serializers.ModelSerializer):
             'archived_at', 'created_at', 'updated_at',
         ]
         read_only_fields = [
-            'id', 'address', 'mime_type', 'size_bytes', 'sha256',
+            'id', 'address', 'hidden', 'mime_type', 'size_bytes', 'sha256',
             'created_by', 'created_by_name',
             'origin', 'source_scene', 'source_scene_title', 'source_run', 'provenance',
             'archived_at', 'created_at', 'updated_at',

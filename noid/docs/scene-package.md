@@ -165,8 +165,8 @@ await NoidBridge.writeCsv('results', { columns: ['a','b'], rows: [['1','2']] }, 
   structured `POST /api/resources/write_csv/` (see
   `docs/api.md#write_csv--structured-csv-write`) — the app hands over data,
   never file bytes, so it can't control the written path or extension. `name`
-  becomes the Resource `slug` (same `[A-Za-z0-9_-]+` constraint as the
-  backend); `displayName` is free text for the Resources UI's `display_name`
+  becomes the Resource `slug` (same `\.?[A-Za-z0-9_-]+` constraint as the
+  backend; a leading `.` makes a hidden resource); `displayName` is free text for the Resources UI's `display_name`
   field, defaulting to `name` when omitted.
 - `allow_shared_write` on the view item gates `scope: 'shared'` writes; unset
   (default `false`), the parent rejects them before ever calling the API. This

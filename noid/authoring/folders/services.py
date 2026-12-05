@@ -12,7 +12,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from resources.models import Resource
+from resources.models import Resource, filter_hidden
 from scenes.models import Scene
 
 from .models import Folder, FolderEntry
@@ -225,8 +225,8 @@ def file_next_to_scene(user, scene: Scene, resources) -> None:
 # current one. It is a property of the item (not of a tree), so it shows the
 # same for its author, the managers and anyone who filed it.
 
-def parse_archived(raw):
-    """Turn an `archived` query value into True, False or None (= both)."""
+def parse_flag(raw, name='archived'):
+    """Turn an `archived` or `hidden` query value into True, False or None (= both)."""
     value = str(raw if raw is not None else '').strip().lower()
     if value in ('', 'all', 'any'):
         return None
@@ -234,7 +234,11 @@ def parse_archived(raw):
         return True
     if value in ('false', '0', 'no'):
         return False
-    raise FolderError(f'Unknown archived filter {raw!r} (expected true, false or all).')
+    raise FolderError(f'Unknown {name} filter {raw!r} (expected true, false or all).')
+
+
+def parse_archived(raw):
+    return parse_flag(raw, 'archived')
 
 
 def filter_archived(qs, archived, prefix=''):
@@ -280,13 +284,19 @@ def set_archived(targets, archived: bool) -> int:
 
 # ── listing ───────────────────────────────────────────────────────────────────
 
-def folder_counts(owner, *, archived=None, kind=None) -> dict:
+def folder_counts(owner, *, archived=None, kind=None, hidden=None) -> dict:
     """Map folder id → number of items directly in it, in `owner`'s tree.
 
-    `archived` and `kind` filter like in :func:`items`; folders with no
-    matching item are absent from the map.
+    `archived`, `kind` and `hidden` filter like in :func:`items`; folders
+    with no matching item are absent from the map.
     """
     entries = entries_of(owner)
+    if hidden is not None:
+        # Only resources can be hidden: hidden=True keeps hidden resources
+        # only, hidden=False drops them and keeps every scene.
+        hidden_res = filter_hidden(entries.filter(resource__isnull=False), True, 'resource__')
+        entries = entries.filter(pk__in=hidden_res.values('pk')) if hidden \
+            else entries.exclude(pk__in=hidden_res.values('pk'))
     if kind == 'scene':
         entries = filter_archived(entries.filter(scene__isnull=False), archived, 'scene__')
     elif kind == 'resource':
@@ -302,12 +312,15 @@ def folder_counts(owner, *, archived=None, kind=None) -> dict:
     return dict(rows)
 
 
-def items(user, owner, *, folder='all', author=None, kind=None, search='', archived=None):
+def items(user, owner, *, folder='all', author=None, kind=None, search='', archived=None,
+          hidden=None):
     """Return (scenes, resources, truncated) visible in `owner`'s tree.
 
     folder: 'all' (every item of the tree's population), 'unfiled' (items
     without a folder in this tree) or a Folder (items directly in it).
     archived: True (archived only), False (current only) or None (both).
+    hidden: True (hidden resources only, no scenes), False (no hidden
+    resources) or None (both); see resources.models for the dot rule.
 
     The population of a user's tree is what they own (their scenes, the
     resources they created or that belong to their scenes) plus whatever
@@ -343,7 +356,9 @@ def items(user, owner, *, folder='all', author=None, kind=None, search='', archi
         scenes = scenes.filter(title__icontains=search)
         resources = resources.filter(Q(display_name__icontains=search) | Q(slug__icontains=search))
     scenes = filter_archived(scenes, archived)
-    resources = filter_archived(resources, archived)
+    resources = filter_hidden(filter_archived(resources, archived), hidden)
+    if hidden:
+        scenes = scenes.none()  # scenes are never hidden
     if kind == 'scene':
         resources = resources.none()
     elif kind == 'resource':
