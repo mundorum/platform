@@ -33,6 +33,21 @@ class Scene(models.Model):
     def is_archived(self) -> bool:
         return self.archived_at is not None
 
+    def rename(self, title) -> None:
+        """Set the title in the record and in the spec, which the editor
+        reads first; the caller rewrites scene.json."""
+        title = str(title or '').strip()
+        if not title:
+            raise ValueError('The title cannot be empty.')
+        if len(title) > self._meta.get_field('title').max_length:
+            raise ValueError('The title is too long.')
+        self.title = title
+        fields = ['title', 'updated_at']
+        if isinstance(self.spec, dict):
+            self.spec['title'] = title
+            fields.append('spec')
+        self.save(update_fields=fields)
+
 
 class SceneRun(models.Model):
     class Status(models.TextChoices):

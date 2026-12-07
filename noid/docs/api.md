@@ -19,6 +19,7 @@ alias kept for one release.
 | `GET` | `/noid/api/scenes/` | query: `archived=true\|false\|all?` | list of scene summaries (archived and current unless `archived` is given; also on `scenes/mine/` and `scenes/public/`) |
 | `GET` | `/noid/api/scenes/{id}/` | — | scene record |
 | `PUT` | `/noid/api/scenes/{id}/` | JSON spec | updated record |
+| `POST` | `/noid/api/scenes/{id}/rename/` | `{title}` | updated record; sets the title in the record and in the spec (`scene.json`). Owner or manager only (403); empty title → 400 |
 | `GET` | `/noid/api/scenes/{id}/export/` | — | ZIP download (`Content-Disposition: attachment`) |
 | `DELETE` | `/noid/api/scenes/{id}/` | — | 204 — removes DB record and all package files |
 
@@ -93,8 +94,30 @@ under `SHARED_RESOURCES_DIR/`.
 | `GET` | `/noid/api/resources/{id}/download/` | — | Download the raw file |
 | `GET` | `/noid/api/resources/read/` | query: `address`, `scene_id?` | Return UTF-8 text content: `{content, address, resource_type}` |
 | `POST` | `/noid/api/resources/write_csv/` | JSON: `{scope, name, columns, rows, scene_id?, display_name?, app_address?}` | Write/overwrite a CSV from structured data — see below |
+| `POST` | `/noid/api/resources/{id}/rename/` | JSON: `{display_name?, slug?, force?}` | Rename: the display name and/or the address — see below |
 | `DELETE` | `/noid/api/resources/{id}/` | — | Delete the resource (DB record + file) |
 | `GET` | `/noid/api/resources/tags/` | — | Sorted list of all tags in use |
+
+The address (`slug`, `extension`) is read-only on `PATCH`/`PUT`: it changes
+only through `rename/`, which also moves the file.
+
+#### `rename` — display name and address
+
+Owners rename their own resources, managers anyone's (403 otherwise).
+`display_name` is a free label. `slug` changes the address: it is normalized
+like an upload's slug (a leading dot hides the resource), the scope and the
+extension stay, and the file moves to the new path on disk (emptied old
+folders are pruned). The old slug is appended to `slug_aliases`, so
+`resources/read/` still finds the resource by its former address when no
+file exists there.
+
+A run resolves addresses on disk, so a scene that still names the old
+address no longer finds the file. When the slug changes, scenes whose spec
+contains the old address (for a scene-scoped resource, only its own scene)
+are reported first: `409 {error, used_by: [{id, title}]}`, and nothing
+moves. Send the same request with `force: true` to rename anyway; scenes
+are never rewritten. Other errors: 409 when another resource or an
+unregistered file already holds the new address, 400 for an empty name.
 
 #### `write_csv` — structured CSV write
 

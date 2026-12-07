@@ -129,6 +129,25 @@ class SceneViewSet(viewsets.ModelViewSet):
         scene.save(update_fields=['is_public'])
         return Response(SceneSerializer(scene).data)
 
+    # ── rename ────────────────────────────────────────────────────────────────
+
+    @action(detail=True, methods=['post'])
+    def rename(self, request, pk=None):
+        """POST /api/scenes/{id}/rename/ — change the title, in the record and
+        in the spec (scene.json) alike. Owners rename their own scenes,
+        managers anyone's."""
+        from folders.services import can_archive
+        scene = self.get_object()
+        if not can_archive(request.user, scene):
+            return Response({'error': 'Only its owner or a manager can rename this scene.'},
+                            status=http_status.HTTP_403_FORBIDDEN)
+        try:
+            scene.rename(request.data.get('title'))
+        except ValueError as exc:
+            return Response({'error': str(exc)}, status=http_status.HTTP_400_BAD_REQUEST)
+        _sync_package(scene)
+        return Response(SceneSerializer(scene).data)
+
     # ── ZIP import/export ─────────────────────────────────────────────────────
 
     @action(

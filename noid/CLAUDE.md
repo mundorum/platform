@@ -109,6 +109,7 @@ Moved to the repository root when the server became shared:
 | Proxy to Processing Machine | `authoring/scenes/views.py` |
 | Scratch runner (raw JSON) | `authoring/editor/views.py` |
 | Resource provenance + post-run scan | `authoring/resources/provenance.py` |
+| Resource storage paths + rename (file move) | `authoring/resources/services.py` |
 | Virtual folders, filing, archive, manager listing | `authoring/folders/services.py` |
 | SceneRegistry singleton | `noid_runner/registry.py` |
 | Warm worker pool | `processing/app/worker.py` |

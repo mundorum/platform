@@ -6,7 +6,6 @@ import re
 import shutil
 from pathlib import Path
 
-from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import FileResponse, Http404
 from rest_framework import status, viewsets
@@ -19,6 +18,10 @@ from .provenance import (
     detect_type, file_sha256, normalize_slug, record_app_write, record_upload,
 )
 from .serializers import ResourceSerializer
+from .services import (
+    RenameConflict, RenameError, prune_empty_dirs, rename_resource, scenes_using,
+    shared_root, storage_path,
+)
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -47,16 +50,8 @@ _detect_type = detect_type
 _sha256 = file_sha256
 
 
-def _shared_root() -> Path:
-    return Path(settings.SHARED_RESOURCES_DIR)
-
-
-def _storage_path(scope: str, slug: str, ext: str, scene_id=None) -> Path:
-    if scope == Resource.SCOPE_SHARED:
-        return _shared_root() / f'{slug}{ext}'
-    # scene-scoped: stored inside the scene package data/ directory
-    pkg_root = Path(settings.SCENE_PACKAGES_DIR) / str(scene_id) / 'data'
-    return pkg_root / f'{slug}{ext}'
+_shared_root = shared_root
+_storage_path = storage_path
 
 
 # ── viewset ───────────────────────────────────────────────────────────────────
@@ -206,14 +201,46 @@ class ResourceViewSet(viewsets.ModelViewSet):
         path = Path(resource.storage_path)
         if path.exists():
             path.unlink()
-            # prune empty parent dirs up to the resource root
-            parent = path.parent
-            roots = {_shared_root(), Path(settings.SCENE_PACKAGES_DIR)}
-            while parent not in roots and not any(parent.iterdir()):
-                parent.rmdir()
-                parent = parent.parent
+            prune_empty_dirs(path.parent)
         resource.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    # ── rename ────────────────────────────────────────────────────────────────
+
+    @action(detail=True, methods=['post'])
+    def rename(self, request, pk=None):
+        """POST /resources/{id}/rename/ — change the display name and/or slug.
+
+        Body: {display_name?, slug?, force?}. A new slug moves the file and
+        changes the address; scenes that name the old address are listed in
+        a 409 `{error, used_by}` unless `force` is true. Owners rename their
+        own resources, managers anyone's.
+        """
+        from folders.services import can_archive
+        resource = self.get_object()
+        if not can_archive(request.user, resource):
+            return Response({'error': 'Only its owner or a manager can rename this resource.'},
+                            status=status.HTTP_403_FORBIDDEN)
+        data = request.data
+        slug = data.get('slug')
+        if slug is not None and not data.get('force'):
+            new_slug = normalize_slug(str(slug).strip())
+            if new_slug and new_slug != resource.slug:
+                used_by = [{'id': str(s.id), 'title': s.title} for s in scenes_using(resource)]
+                if used_by:
+                    return Response({
+                        'error': f'{len(used_by)} scene(s) use {resource.address}.',
+                        'used_by': used_by,
+                    }, status=status.HTTP_409_CONFLICT)
+        try:
+            rename_resource(resource, display_name=data.get('display_name'), slug=slug)
+        except RenameConflict as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_409_CONFLICT)
+        except RenameError as exc:
+            return Response({'error': str(exc)}, status=400)
+        except OSError as exc:
+            return Response({'error': f'Could not move the file: {exc}'}, status=500)
+        return Response(ResourceSerializer(resource).data)
 
     # ── download ──────────────────────────────────────────────────────────────
 
@@ -272,6 +299,13 @@ class ResourceViewSet(viewsets.ModelViewSet):
             pass
         except Resource.MultipleObjectsReturned:
             resource = qs.order_by('-updated_at').first()
+        if resource is None and not _storage_path(scope, slug, ext, scene_id).exists():
+            # A renamed resource is still found by a former slug.
+            former = Resource.objects.filter(
+                scope=scope, slug_aliases__contains=[slug], extension=ext)
+            if scene_id:
+                former = former.filter(scene_id=scene_id)
+            resource = former.order_by('-updated_at').first()
 
         # ── 2. Resolve the file path ──────────────────────────────────────────
         if resource:

@@ -27,8 +27,10 @@ class ResourceSerializer(serializers.ModelSerializer):
             'origin', 'source_scene', 'source_scene_title', 'source_run', 'provenance',
             'archived_at', 'created_at', 'updated_at',
         ]
+        # The address (slug, extension) changes only through the rename
+        # action, which also moves the file; a plain PATCH would not.
         read_only_fields = [
-            'id', 'address', 'hidden', 'mime_type', 'size_bytes', 'sha256',
+            'id', 'slug', 'slug_aliases', 'extension', 'address', 'hidden', 'mime_type', 'size_bytes', 'sha256',
             'created_by', 'created_by_name',
             'origin', 'source_scene', 'source_scene_title', 'source_run', 'provenance',
             'archived_at', 'created_at', 'updated_at',
