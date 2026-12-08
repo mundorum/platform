@@ -6,6 +6,7 @@
 |---|---|---|
 | `noid/` | yes, mounted at `/noid/` | `noid/CLAUDE.md`, `noid/docs/` |
 | `vp/` | yes, mounted at `/vp/` | `vp/CLAUDE.md`, `vp/docs/` |
+| `agents/` | yes, mounted at `/agents/` (proxy to its own container) | `agents/CLAUDE.md`; the app: `agents/app/CLAUDE.md` |
 | `gno/` | **no**: standalone client-side app | `gno/CLAUDE.md`, `gno/README.md`, `gno/docs/` |
 
 `noid/` and `vp/` run on **one shared Django server** (`server/`) with one

@@ -16,3 +16,4 @@ pytest-django>=4.9
 
 -r ../noid/authoring/requirements.txt
 -r ../vp/server/requirements.txt
+-r ../agents/server/requirements.txt

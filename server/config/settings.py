@@ -5,6 +5,8 @@ One Django project serves every subproject that shares the server:
   /        portal (subproject chooser)
   /noid/   noid authoring (apps live in noid/authoring/)
   /vp/     VP Studio (apps live in vp/server/)
+  /agents/ LLM Agents (proxy in agents/server/; the app is the agents/app
+           submodule, run as its own container)
 plus the shared /auth/, /admin/ and /static/.
 """
 import os
@@ -15,12 +17,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent      # server/
 REPO_ROOT = BASE_DIR.parent                            # platform/
 NOID_ROOT = REPO_ROOT / 'noid'
 VP_ROOT = REPO_ROOT / 'vp'
+AGENTS_ROOT = REPO_ROOT / 'agents'
 
 # Subproject apps live in their own folders; make them importable by their
 # plain app names (scenes, editor, vp_studio, ...) — the same names noid used
 # before the move, so app labels, table names and migration history are
 # unchanged. Docker keeps this same relative layout under /app.
-for _apps_dir in (NOID_ROOT / 'authoring', VP_ROOT / 'server'):
+for _apps_dir in (NOID_ROOT / 'authoring', VP_ROOT / 'server', AGENTS_ROOT / 'server'):
     if str(_apps_dir) not in sys.path:
         sys.path.insert(0, str(_apps_dir))
 
@@ -112,6 +115,8 @@ INSTALLED_APPS = [
     'folders',
     # vp (vp/server/)
     'vp_studio',
+    # LLM Agents (agents/server/)
+    'agents_app',
 ]
 
 MIDDLEWARE = [
@@ -207,6 +212,7 @@ AUTH_NEXT_PATHS = {
     '': '/',
     'noid': '/noid/',
     'vp': '/vp/',
+    'agents': '/agents/',
 }
 
 # ── CORS ──────────────────────────────────────────────────────────────────────
@@ -243,6 +249,15 @@ SHARED_RESOURCES_DIR = _resolve_noid_path('SHARED_RESOURCES_DIR', 'shared_resour
 # ── noid: processing machine ──────────────────────────────────────────────────
 PROCESSING_URL = os.environ.get('PROCESSING_URL', 'http://localhost:8001')
 PROCESSING_API_KEY = os.environ.get('PROCESSING_API_KEY', 'dev-key')
+
+# ── LLM Agents ────────────────────────────────────────────────────────────────
+# /agents/ passes requests to the agents container (agents/server/agents_app/
+# views.py). AGENTS_API_KEY is the shared secret the container requires on its
+# API; it must match the container's own AGENTS_API_KEY (docker-compose.yml).
+AGENTS_URL = os.environ.get('AGENTS_URL', 'http://localhost:7860')
+AGENTS_API_KEY = os.environ.get('AGENTS_API_KEY', 'dev-key')
+# Largest request body passed through: a 20 MB PDF, with room to spare.
+AGENTS_MAX_BODY_BYTES = int(os.environ.get('AGENTS_MAX_BODY_BYTES', 25 * 1024 * 1024))
 
 # ── LLM gateway ───────────────────────────────────────────────────────────────
 # Provider API keys are NOT read from settings or the database. The gateway

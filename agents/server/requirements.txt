@@ -1,0 +1,4 @@
+# Dependencies of the agents Django app (the /agents/ proxy). Installed through
+# server/requirements.txt. The LLM Agents service itself (agents/app, the git
+# submodule) has its own requirements.txt and image.
+requests>=2.31              # passes /agents/ requests to the agents container

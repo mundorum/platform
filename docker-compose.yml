@@ -1,5 +1,8 @@
-# Mundorum platform — shared server + noid processing + PostgreSQL.
-# Build context for every image is the repository root.
+# Mundorum platform — shared server + noid processing + LLM Agents + PostgreSQL.
+# Build context for every image is the repository root, except `agents`:
+# agents/app is a git submodule, an independent project that also deploys
+# alone as a HuggingFace Space, so it builds from its own root with its own
+# Dockerfile (`git submodule update --init` first).
 #
 # Volumes are EXTERNAL on purpose: Compose refuses to start if one is
 # missing instead of silently creating an empty one (which would look like
@@ -68,10 +71,17 @@ services:
       MISTRAL_MODEL: ${MISTRAL_MODEL:-}
       LLM_APP_URL: ${LLM_APP_URL:-}
       LLM_USER_CALLS_PER_HOUR: ${LLM_USER_CALLS_PER_HOUR:-300}
+      # LLM Agents (/agents/ passes requests to the agents service)
+      AGENTS_URL: http://agents:7860
+      AGENTS_API_KEY: ${AGENTS_API_KEY:-dev-key}
+      # gunicorn workers (server/Dockerfile explains the default)
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-4}
     depends_on:
       db:
         condition: service_healthy
       noid-processing:
+        condition: service_started
+      agents:
         condition: service_started
 
   noid-processing:
@@ -89,8 +99,32 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
+  # LLM Agents (agents/app submodule): FastAPI app, internal only. The server
+  # serves it at /agents/ after the shared sign-in. Like noid, it uses the
+  # Ollama on the Docker host and the provider key files in secrets/.
+  agents:
+    build:
+      context: ./agents/app
+      args:
+        WITH_OLLAMA: "0"          # no Ollama inside: the host's is used
+    volumes:
+      - ./secrets:/run/secrets:ro
+      # Hugging Face and sentence-transformers downloads (NER models,
+      # embeddings), kept across rebuilds. A cache, not data: unlike the
+      # volumes below it may be Compose-managed and start empty.
+      - mundorum_agents_cache:/root/.cache
+    environment:
+      MUNDORUM_PLATFORM: "1"      # the page requires the shared sign-in
+      AGENTS_API_KEY: ${AGENTS_API_KEY:-dev-key}
+      LLM_SECRETS_DIR: /run/secrets
+      OLLAMA_BASE_URL: ${AGENTS_OLLAMA_URL:-http://host.docker.internal:11434}
+      LLM_APP_URL: ${LLM_APP_URL:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
 volumes:
   mundorum_db:
     external: true
   mundorum_noid_storage:
     external: true
+  mundorum_agents_cache: {}

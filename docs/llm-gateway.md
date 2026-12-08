@@ -3,6 +3,11 @@
 The shared server includes one gateway for calling external LLMs. Any
 subproject can use it. VP Studio is the first.
 
+LLM Agents (`agents/app`, its own container) does not call this gateway yet.
+It has a copy of the same provider registry (`agents/app/llm_gateway.py`) and
+reads the same key files (`secrets/` mounted at `/run/secrets`), but its calls
+are not logged in `LLMUsage` and not rate-limited per user.
+
 - **Providers:** Groq, OpenRouter and Mistral. All three expose
   OpenAI-compatible chat-completion APIs, so one client (the official `openai`
   Python SDK) covers them by switching `base_url`.

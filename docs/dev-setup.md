@@ -1,7 +1,8 @@
 # Development Setup
 
-How to run the shared server (portal, noid, VP Studio) and noid's
-processing server locally, without Docker. To run the full stack in
+How to run the shared server (portal, noid, VP Studio, LLM Agents) and the
+services it calls (noid's processing server, the LLM Agents app) locally,
+without Docker. To run the full stack in
 containers, see [deployment.md](deployment.md).
 
 ## Prerequisites
@@ -77,24 +78,35 @@ python server/manage.py runserver 8000
 # Terminal 2: noid processing server (reads noid/.env)
 cd noid && source .venv/bin/activate
 uvicorn processing.main:app --reload --port 8001
+
+# Terminal 3: LLM Agents (/agents/). It has its own virtualenv: see
+# agents/app/docs/DEVELOPMENT.md (first: git submodule update --init).
+cd agents/app && source .venv/bin/activate
+MUNDORUM_PLATFORM=1 AGENTS_API_KEY=dev-key uvicorn server:app --reload --port 7860
 ```
+
+The server's defaults (`AGENTS_URL=http://localhost:7860`,
+`AGENTS_API_KEY=dev-key`) match terminal 3. Internal models use the local
+Ollama (`localhost:11434`).
 
 | URL | What |
 |-----|------|
 | http://localhost:8000/ | portal |
 | http://localhost:8000/noid/ | noid editor |
 | http://localhost:8000/vp/ | VP Studio |
+| http://localhost:8000/agents/ | LLM Agents |
 | http://localhost:8000/admin/ | Django admin |
 | http://localhost:8001/docs | noid processing API docs |
 
 ## Tests
 
 ```bash
-cd server && pytest                # every app on the shared server (server/, noid/authoring/, vp/server/)
+cd server && pytest                # every app on the shared server (server/, noid/authoring/, vp/server/, agents/server/)
 cd noid && pytest runner/          # noid_runner (no DB)
 cd noid && pytest authoring/       # just noid's Django apps
 cd noid && pytest processing/      # noid's FastAPI server
 node --test vp/web/tests/*.test.mjs   # VP Studio's browser-side rules (Node 22+, from the repo root)
+agents/app/tests/run_all.sh        # LLM Agents itself (see agents/app/tests/README.md)
 ```
 
 Django tests use a real PostgreSQL test database (created and dropped by

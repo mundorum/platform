@@ -90,6 +90,7 @@ h1 { font: 500 32px/1.25 var(--font-doc); margin: 0; }
 }
 .app-icon.noid { background: var(--c-accent-light); color: var(--c-accent); }
 .app-icon.vp   { background: var(--c-tag-place-bg); color: var(--c-tag-place); }
+.app-icon.agents { background: var(--c-tag-char-bg); color: var(--c-tag-char); }
 .app-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .app-title { display: flex; align-items: baseline; gap: 8px; }
 .app-name { font: 500 17px var(--font-doc); }
@@ -168,6 +169,14 @@ footer a:hover { text-decoration: underline; }
         <span class="app-body">
           <span class="app-title"><span class="app-name">VP Studio</span><span class="app-path">/vp/</span></span>
           <span class="app-desc">Author and play virtual patient activities guided by LLM tutor and patient agents.</span>
+        </span>
+        <i class="ti ti-arrow-right app-go"></i>
+      </a>
+      <a class="app-card" href="/agents/">
+        <span class="app-icon agents"><i class="ti ti-topology-star-3"></i></span>
+        <span class="app-body">
+          <span class="app-title"><span class="app-name">LLM Agents</span><span class="app-path">/agents/</span></span>
+          <span class="app-desc">Compose pipelines of LLM, NER, SQL and Prolog agents on a publish/subscribe bus, with data sources such as PDF documents.</span>
         </span>
         <i class="ti ti-arrow-right app-go"></i>
       </a>

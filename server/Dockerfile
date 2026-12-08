@@ -15,6 +15,7 @@ RUN pip install --no-cache-dir -e noid/runner/
 COPY server/requirements.txt server/requirements.txt
 COPY noid/authoring/requirements.txt noid/authoring/requirements.txt
 COPY vp/server/requirements.txt vp/server/requirements.txt
+COPY agents/server/requirements.txt agents/server/requirements.txt
 RUN pip install --no-cache-dir -r server/requirements.txt
 
 # Subproject sources
@@ -22,6 +23,9 @@ COPY noid/collections.yaml noid/collections.yaml
 COPY noid/authoring/ noid/authoring/
 COPY vp/server/ vp/server/
 COPY vp/web/ vp/web/
+# LLM Agents: only the /agents/ proxy. The app itself (agents/app, a git
+# submodule) is its own image, `agents` in docker-compose.yml.
+COPY agents/server/ agents/server/
 
 # Shared server (Django project, accounts, portal, llm)
 COPY server/ server/
@@ -52,10 +56,18 @@ EXPOSE 8000
 # headroom than the app's own longest preset (3600s) while still giving
 # gunicorn a last-resort way to reclaim a worker from a genuinely stuck
 # request. If you need scenes to legitimately run longer than that, raise
-# this value and consider raising --workers too, rather than disabling the
+# this value and consider raising WEB_CONCURRENCY too, rather than disabling the
 # timeout again.
 # Note: this ceiling only exists for *sync* workers. With gthread/async
 # workers, --timeout only tracks the worker process's heartbeat, not the
 # length of a request, so a stuck request is never reclaimed. Keep that in
 # mind before switching worker class to get more concurrency for vp.
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--timeout", "3700"]
+#
+# Worker count: gunicorn reads WEB_CONCURRENCY. Each streaming request (a noid
+# scene run, an LLM Agents run passed through /agents/, a VP player turn)
+# holds a sync worker until it ends, so 2 workers were exhausted by two
+# concurrent runs; 4 leaves room for ordinary requests meanwhile. Each worker
+# costs roughly one Django process of memory. Override per deployment with
+# WEB_CONCURRENCY in .env (docker-compose.yml passes it through).
+ENV WEB_CONCURRENCY=4
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--timeout", "3700"]

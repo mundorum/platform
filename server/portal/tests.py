@@ -25,7 +25,7 @@ def test_portal_page(client):
     r = client.get('/')
     assert r.status_code == 200
     body = b''.join(r.streaming_content)
-    assert b'/noid/' in body and b'/vp/' in body
+    assert b'/noid/' in body and b'/vp/' in body and b'/agents/' in body
 
 
 def test_legacy_share_link_forwards_to_noid(client):
@@ -59,6 +59,7 @@ def test_vp_status_requires_auth_and_hides_keys(client, token_client):
 @pytest.mark.parametrize('query, location', [
     ('?next=vp', '/vp/?auth_error=missing_credential'),
     ('?next=noid', '/noid/?auth_error=missing_credential'),
+    ('?next=agents', '/agents/?auth_error=missing_credential'),
     ('', '/?auth_error=missing_credential'),
     # unknown values never become a redirect target
     ('?next=https://evil.example', '/?auth_error=missing_credential'),

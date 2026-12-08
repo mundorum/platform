@@ -22,6 +22,8 @@ server/staticfiles/
 # subprojects that don't share the server
 gno/
 example/
+# LLM Agents' app (git submodule): its own image, built from agents/app/
+agents/app/
 
 # docs (published separately to GitHub Pages)
 docs/

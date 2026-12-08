@@ -1,5 +1,6 @@
 /*
- * Shared sign-in for Mundorum apps served from this origin (portal, vp).
+ * Shared sign-in for Mundorum apps served from this origin (portal, vp,
+ * LLM Agents: agents/app loads this file at run time from this path).
  * noid's editor.html implements the same contract inline:
  *   - the DRF token lives in localStorage under `mundorum_token`
  *     (`noid_token` is the pre-shared-server key, read as a fallback);
@@ -70,7 +71,7 @@ function waitForGoogle() {
  * stored token, and (when signed out) render the Google button.
  *
  * @param {object} opts
- * @param {string} opts.app        `next` key for the callback: '', 'noid' or 'vp'
+ * @param {string} opts.app        `next` key for the callback: '', 'noid', 'vp' or 'agents'
  * @param {HTMLElement} [opts.buttonEl]  where to render the Google button
  * @returns {Promise<{user: object|null, error: string}>}
  */

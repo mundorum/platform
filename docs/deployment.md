@@ -1,13 +1,14 @@
 # Docker Deployment
 
 This guide covers deploying the Mundorum platform on any machine with Docker
-Compose. One command starts three services:
+Compose. One command starts four services:
 
 | Service | What it runs |
 |---------|--------------|
 | `db` | PostgreSQL 16, one database shared by every subproject |
 | `server` | The shared Django server: portal (`/`), noid (`/noid/`), VP Studio (`/vp/`), plus `/auth/` and `/admin/` |
 | `noid-processing` | noid's FastAPI scene execution engine (internal only) |
+| `agents` | LLM Agents, served by `server` at `/agents/` (internal only) |
 
 For local development without Docker, see [dev-setup.md](dev-setup.md).
 
@@ -18,6 +19,8 @@ For local development without Docker, see [dev-setup.md](dev-setup.md).
 - [Docker Engine](https://docs.docker.com/engine/install/) 24+
 - [Docker Compose plugin](https://docs.docker.com/compose/install/) v2 (bundled with Docker Desktop; on Linux install the `docker-compose-plugin` package)
 - Git
+- For LLM Agents' internal models: [Ollama](https://ollama.com) on the Docker
+  host (see *LLM Agents and Ollama* below)
 
 ```bash
 docker --version
@@ -29,12 +32,16 @@ docker compose version
 ## 1. Clone the repository
 
 ```bash
-git clone https://github.com/mundorum/platform.git
+git clone --recurse-submodules https://github.com/mundorum/platform.git
 cd platform
 ```
 
+`agents/app` (LLM Agents) is a git submodule. In a clone made without
+`--recurse-submodules`, fetch it with `git submodule update --init`.
+
 Every command below runs from the repository root. That is also the Docker
-build context for every image.
+build context for every image except `agents`, which builds from
+`agents/app/`.
 
 ---
 
@@ -52,6 +59,9 @@ SECRET_KEY=<strong-random-value>
 
 # Shared secret between the server and noid-processing
 PROCESSING_API_KEY=<strong-random-value>
+
+# Shared secret between the server and the agents container
+AGENTS_API_KEY=<strong-random-value>
 
 # Postgres credentials (must match DATABASE_URL). Use a hex password:
 # python -c "import secrets; print(secrets.token_hex(12))"
@@ -90,6 +100,26 @@ Then choose the default provider and model in `.env`:
 LLM_DEFAULT_PROVIDER=groq
 GROQ_MODEL=<model id>
 ```
+
+### LLM Agents and Ollama
+
+LLM Agents' external models read the same `secrets/` key files. Its internal
+models run on an **Ollama server on the Docker host**, reached from the
+container as `http://host.docker.internal:11434` (`AGENTS_OLLAMA_URL` in
+`.env` to change it). On Linux, Ollama listens on `127.0.0.1` by default,
+which containers can't reach; make it listen on all interfaces:
+
+```bash
+sudo systemctl edit ollama      # add the two lines below, then save
+#   [Service]
+#   Environment="OLLAMA_HOST=0.0.0.0"
+sudo systemctl restart ollama
+ollama pull phi4-mini           # and the other models the agents offer
+```
+
+Port 11434 must then stay closed to the internet (firewall). The models
+offered by default are listed in `agents/app/default_models.json`; each
+browser can edit its own list.
 
 ---
 
@@ -141,6 +171,7 @@ docker compose exec server python manage.py seed_initial_manager
 | Portal | http://localhost:8000/ |
 | noid editor | http://localhost:8000/noid/ |
 | VP Studio | http://localhost:8000/vp/ |
+| LLM Agents | http://localhost:8000/agents/ |
 | noid processing API docs | http://localhost:8001/docs |
 
 ```bash
@@ -167,7 +198,8 @@ docker compose exec server python manage.py llm_check groq --list-models
 Only the **server** should be reachable from the internet. `noid-processing`
 is called by the server over the Docker network
 (`PROCESSING_URL=http://noid-processing:8001`), and every route on it requires
-a bearer token. Don't create a public proxy entry for it.
+a bearer token. Don't create a public proxy entry for it. The same holds for
+`agents` (`AGENTS_URL=http://agents:7860`): it publishes no port at all.
 
 ### Environment for production
 
@@ -191,8 +223,8 @@ every POST, including the `/admin/` login, with a 403.
 For Google sign-in, register `https://<your-domain>` as an authorized
 JavaScript origin and `https://<your-domain>/auth/google/callback/` as an
 authorized redirect URI. There is one callback for every subproject: the
-frontend adds `?next=noid` or `?next=vp`, and the server sends the user back
-to that app.
+frontend adds `?next=noid`, `?next=vp` or `?next=agents`, and the server sends
+the user back to that app.
 
 ### Reverse proxy configuration
 
@@ -203,8 +235,11 @@ server's published port, with TLS terminated at the proxy:
 https://<your-domain>  →  http://<docker-host-address>:<SERVER_PORT>
 ```
 
-One location (`/`) is enough. Django routes `/`, `/noid/`, `/vp/`, `/auth/`,
-`/admin/` and `/static/` itself, so no path-based proxy rules are needed.
+One location (`/`) is enough. Django routes `/`, `/noid/`, `/vp/`, `/agents/`,
+`/auth/`, `/admin/` and `/static/` itself, so no path-based proxy rules are
+needed. LLM Agents streams its runs as server-sent events: if the proxy
+buffers responses, events arrive all at once at the end. The server sets
+`X-Accel-Buffering: no` on them, which nginx honours.
 
 If the proxy runs in a container (common with Nginx Proxy Manager), it
 usually can't reach the target through `127.0.0.1`. Use the Docker bridge
@@ -220,6 +255,7 @@ gateway address instead (`ip addr show docker0`).
 docker compose logs -f
 docker compose logs -f server
 docker compose logs -f noid-processing
+docker compose logs -f agents
 ```
 
 ### Stop and restart
@@ -233,6 +269,7 @@ docker compose up -d
 
 ```bash
 git pull
+git submodule update --init      # LLM Agents at the commit this platform version pins
 docker compose up -d --build
 docker compose exec server python manage.py migrate   # if there are new migrations
 ```
@@ -270,6 +307,7 @@ docker compose up -d --build
 |--------|----------|
 | `mundorum_db` | PostgreSQL database files (every subproject) |
 | `mundorum_noid_storage` | noid scene packages and shared resources |
+| `mundorum_agents_cache` | LLM Agents' model downloads (a cache: Compose-managed, safe to lose) |
 
 Backup and restore:
 

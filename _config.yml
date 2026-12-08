@@ -6,12 +6,13 @@
 # The repository itself is the site source, so the docs
 # keep their repo-relative links (jekyll-relative-links turns *.md into *.html).
 #
-# Pages:  index.html            — the three subprojects
+# Pages:  index.html            — the subprojects
 #         gno/index.md          — gnō- page (+ gno/authoring/ and gno/player/, the editor and player online, with gno/lib/)
 #         noid/index.md         — noid page
 #         vp/index.md           — VP Studio page
+#         agents/index.md       — LLM Agents page
 title: Mundorum
-description: Authoring and playing interactive compositions — gnō-, noid and VP Studio.
+description: Authoring and playing interactive compositions — gnō-, noid, VP Studio and LLM Agents.
 url: https://mundorum.github.io
 baseurl: /platform
 repository: mundorum/platform
@@ -68,3 +69,6 @@ exclude:
   - vp/CLAUDE.md
   - vp/server
   - vp/web
+  - agents/CLAUDE.md
+  - agents/server
+  - agents/app

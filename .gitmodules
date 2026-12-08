@@ -1,0 +1,3 @@
+[submodule "agents/app"]
+	path = agents/app
+	url = https://github.com/mundorum/llm-agents.git
