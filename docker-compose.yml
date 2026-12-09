@@ -100,8 +100,9 @@ services:
       - "host.docker.internal:host-gateway"
 
   # LLM Agents (agents/app submodule): FastAPI app, internal only. The server
-  # serves it at /agents/ after the shared sign-in. Like noid, it uses the
-  # Ollama on the Docker host and the provider key files in secrets/.
+  # serves it at /agents/ after the shared sign-in. Its internal models use
+  # the Ollama server at AGENTS_OLLAMA_URL (another machine, or by default the
+  # Docker host); external ones the provider key files in secrets/.
   agents:
     build:
       context: ./agents/app
@@ -118,7 +119,7 @@ services:
       MUNDORUM_PLATFORM: "1"      # the page requires the shared sign-in
       AGENTS_API_KEY: ${AGENTS_API_KEY:-dev-key}
       LLM_SECRETS_DIR: /run/secrets
-      OLLAMA_BASE_URL: ${AGENTS_OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_BASE_URL: ${AGENTS_OLLAMA_URL:-http://host.docker.internal:11434}   # see docs/deployment.md
       LLM_APP_URL: ${LLM_APP_URL:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"

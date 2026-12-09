@@ -24,8 +24,8 @@ For local development without Docker, see [dev-setup.md](dev-setup.md).
   that fails with `No space left on device` ran out of space in Docker's data
   directory (`docker info --format '{{.DockerRootDir}}'`, then `df -h` on it);
   `docker builder prune` frees the layers a failed build left behind.
-- For LLM Agents' internal models: [Ollama](https://ollama.com) on the Docker
-  host (see *LLM Agents and Ollama* below)
+- For LLM Agents' internal models: an [Ollama](https://ollama.com) server,
+  on another machine or on the Docker host (see *LLM Agents and Ollama* below)
 
 ```bash
 docker --version
@@ -109,10 +109,29 @@ GROQ_MODEL=<model id>
 ### LLM Agents and Ollama
 
 LLM Agents' external models read the same `secrets/` key files. Its internal
-models run on an **Ollama server on the Docker host**, reached from the
-container as `http://host.docker.internal:11434` (`AGENTS_OLLAMA_URL` in
-`.env` to change it). On Linux, Ollama listens on `127.0.0.1` by default,
-which containers can't reach; make it listen on all interfaces:
+models call **one Ollama server**, set by `AGENTS_OLLAMA_URL` in `.env` (passed
+to the container as `OLLAMA_BASE_URL`). Use the server noid's LM components
+point at: noid sets the address per scene (the component's `host` property),
+LLM Agents once for the whole service.
+
+**Ollama on another machine** (e.g. a GPU server):
+
+```dotenv
+AGENTS_OLLAMA_URL=https://ollama.example.org     # http or https; a trailing / is ignored
+```
+
+The container connects from the Docker host's address, as noid does, so a
+server that allowlists the platform host by IP lets it in. Check from inside
+the container, which also lists the models that server offers:
+
+```bash
+docker compose exec agents python -c "import urllib.request; print(urllib.request.urlopen('https://ollama.example.org/api/tags').read()[:300])"
+```
+
+**Ollama on the Docker host itself**: leave `AGENTS_OLLAMA_URL` unset (the
+default is `http://host.docker.internal:11434`). On Linux, Ollama listens on
+`127.0.0.1` by default, which containers can't reach (the symptom is
+`Connection refused`); make it listen on all interfaces:
 
 ```bash
 sudo systemctl edit ollama      # add the two lines below, then save
@@ -122,9 +141,14 @@ sudo systemctl restart ollama
 ollama pull phi4-mini           # and the other models the agents offer
 ```
 
-Port 11434 must then stay closed to the internet (firewall). The models
-offered by default are listed in `agents/app/default_models.json`; each
-browser can edit its own list.
+Port 11434 must then stay closed to the internet (firewall).
+
+Either way, the models the agents offer by default
+(`agents/app/default_models.json`: `phi4-mini`, `MedAIBase/MedGemma1.5:4b`,
+`deepseek-coder:1.3b`) must exist on that Ollama server, or each browser edits
+its own list (⚙ in LLM Agents' development mode). After changing
+`AGENTS_OLLAMA_URL`, `docker compose up -d agents` recreates the container; no
+rebuild is needed.
 
 ---
 

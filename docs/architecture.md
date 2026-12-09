@@ -125,8 +125,9 @@ browser ─▶ server /agents/<path> ──────────────�
   paths; the container also refuses API calls without `AGENTS_API_KEY`.
 - **Streaming.** Runs stream server-sent events; the proxy passes them through
   unbuffered (`StreamingHttpResponse`), and each run holds a gunicorn worker.
-- **Models, as for noid.** Internal LLMs use the Ollama on the Docker host
-  (`OLLAMA_BASE_URL`, `host.docker.internal`); NER models download into the
+- **Models, as for noid.** Internal LLMs use one Ollama server,
+  `AGENTS_OLLAMA_URL` (the one noid's LM components use, e.g. a GPU machine;
+  default: the Docker host through `host.docker.internal`); NER models download into the
   `mundorum_agents_cache` volume, on CPU: the image installs PyTorch's
   CPU-only build (`TORCH_VARIANT=cpu`), without the ~4 GB of CUDA libraries
   the default build carries. External providers read the same
