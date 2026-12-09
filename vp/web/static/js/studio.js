@@ -476,11 +476,21 @@ const materialSig = a => JSON.stringify([a.vignette.trim(), a.symptoms.trim(), a
 
 // Staff settings of the authoring assistant: its prompts, the summary's word
 // limit and the script a new case uses, for the user only or for everyone.
+// The prompts are templates: {{field}} places the author's material
+// (content.AUTHORING_FIELDS; same rule as the server's FIELD_RE).
 const SETTING_PROMPTS = [
   { key: 'system', label: 'System prompt', hint: 'sent with both drafts', rows: 4 },
-  { key: 'explanation', label: 'Explanation of the symptoms', hint: 'task, after the documents, vignette and symptoms', rows: 8 },
-  { key: 'summary', label: 'Summary of the documents', hint: 'task, after the documents', rows: 8 },
+  { key: 'explanation', label: 'Explanation of the symptoms', hint: 'the request for the explanation', rows: 12 },
+  { key: 'summary', label: 'Summary of the documents', hint: 'the request for the summary', rows: 9 },
 ];
+const AUTHORING_FIELDS = [
+  { key: 'vignette', title: 'The vignette' },
+  { key: 'symptoms', title: 'The symptoms the student should explain' },
+  { key: 'reference', title: 'The text of the reference documents, one <document name="…"> block each' },
+  { key: 'words', title: 'The summary word limit (below)' },
+];
+const FIELD_RE = /\{\{\s*([^{}]+?)\s*\}\}/g;
+const fieldsIn = text => [...(text || '').matchAll(FIELD_RE)].map(m => m[1].toLowerCase());
 const fmtDate = iso => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 const AuthoringSettingsDialog = {
@@ -543,9 +553,25 @@ const AuthoringSettingsDialog = {
     const changed = key => form.value[key] !== data.value.defaults[key];
     function useDefault(key) { form.value[key] = data.value.defaults[key]; }
 
+    // Fields: which a prompt places, unknown names, and inserting one at the caret.
+    const areas = {};
+    const token = field => `{{${field}}}`;
+    const uses = (key, field) => fieldsIn(form.value[key]).includes(field);
+    const unknown = key => [...new Set(fieldsIn(form.value[key]))].filter(f => !AUTHORING_FIELDS.some(x => x.key === f));
+    const bare = key => key !== 'system' && !fieldsIn(form.value[key]).some(f => AUTHORING_FIELDS.some(x => x.key === f));
+    function insertField(key, field) {
+      const el = areas[key];
+      const text = form.value[key] || '';
+      const at = el ? el.selectionStart : text.length;
+      const to = el ? el.selectionEnd : text.length;
+      const t = token(field);
+      form.value[key] = text.slice(0, at) + t + text.slice(to);
+      nextTick(() => { if (el) { el.focus(); el.setSelectionRange(at + t.length, at + t.length); } });
+    }
+
     onMounted(load);
     return { data, scope, form, busy, error, dirty, own, applies, setScope, save, reset, close, changed, useDefault,
-             SETTING_PROMPTS, fmtDate };
+             areas, token, uses, unknown, bare, insertField, SETTING_PROMPTS, AUTHORING_FIELDS, fmtDate };
   },
   template: `
   <div class="backdrop" @mousedown.self="close">
@@ -569,16 +595,29 @@ const AuthoringSettingsDialog = {
           Saving for everyone also removes your own settings, so you get what everyone gets.</p>
         <p class="as-note" v-else-if="scope === 'everyone'"><i class="ti ti-info-circle"></i>
           Every author’s drafts and new cases use these, except staff who saved their own.</p>
+        <p class="as-note"><i class="ti ti-braces"></i>
+          <span>The prompts are templates: a field such as <code>{{vignette}}</code> is replaced by the author’s material
+            when the assistant drafts. Click a field to insert it at the cursor; the highlighted ones are already in the prompt.</span></p>
 
         <div class="as-field" v-for="p in SETTING_PROMPTS" :key="p.key">
           <div class="as-label-row">
             <span class="as-label">[[ p.label ]] <span class="as-opt">[[ p.hint ]]</span></span>
             <button class="as-link" v-if="changed(p.key)" @click="useDefault(p.key)">Use the pack’s text</button>
           </div>
-          <textarea class="literal-text as-set-prompt" v-model="form[p.key]" :rows="p.rows"></textarea>
+          <textarea class="literal-text as-set-prompt" v-model="form[p.key]" :rows="p.rows"
+                    :ref="el => { areas[p.key] = el; }"></textarea>
+          <div class="as-set-fields">
+            <button v-for="f in AUTHORING_FIELDS" :key="f.key" class="chip-field as-set-field" :class="{on: uses(p.key, f.key)}"
+                    :title="f.title" @click="insertField(p.key, f.key)">[[ token(f.key) ]]</button>
+          </div>
+          <p class="as-error" v-if="unknown(p.key).length"><i class="ti ti-alert-circle"></i>
+            Unknown field: [[ unknown(p.key).map(token).join(', ') ]]</p>
+          <p class="as-note" v-else-if="bare(p.key)"><i class="ti ti-info-circle"></i>
+            This prompt places no field, so the assistant puts the documents[[ p.key === 'explanation' ? ', the vignette and the symptoms' : '' ]]
+            before it[[ p.key === 'summary' ? ' and the word limit after it' : '' ]], as earlier versions did.</p>
         </div>
         <label class="as-field as-set-words">
-          <span class="as-label">Summary word limit</span>
+          <span class="as-label">Summary word limit <span class="as-opt">fills <code>{{words}}</code></span></span>
           <input class="as-input" type="number" min="1" max="5000" step="1" v-model.number="form.summary_words">
         </label>
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 from pathlib import Path
 
 from . import casedoc
@@ -36,6 +37,12 @@ AUTHORING_FALLBACK_STEPS = ['know', 'explain', 'transfer']
 AUTHORING_PROMPT_LABELS = {'system': 'The system prompt', 'explanation': 'The explanation prompt',
                            'summary': 'The summary prompt'}
 AUTHORING_SETTING_KEYS = ('template', *AUTHORING_PROMPT_LABELS, 'summary_words')
+# Fields an authoring prompt places with {{name}}: the author's vignette and
+# symptoms, the reference documents' text (see sources.reference_text) and
+# the summary's word limit.
+AUTHORING_FIELDS = ('vignette', 'symptoms', 'reference', 'words')
+# Same rule as the agents' prompts: case insensitive, inner spaces allowed.
+FIELD_RE = re.compile(r'\{\{\s*([^{}]+?)\s*\}\}')
 MAX_AUTHORING_PROMPT = 20000
 MAX_SUMMARY_WORDS = 5000
 
@@ -184,6 +191,7 @@ def _validate_authoring(pack: dict) -> None:
              'authoring.template must name one of the templates.')
     for key in ('system', *AUTHORING_PARTS):
         _text(section.get(key), f'authoring.{key}')
+        _check_fields(section[key], f'authoring.{key}')
     _require(_positive_int(section.get('summary_words')),
              'authoring.summary_words must be a positive whole number.')
     missing = _missing_authoring_refs(pack, template)
@@ -215,6 +223,7 @@ def clean_authoring_settings(pack: dict, data) -> dict:
         _require(isinstance(value, str) and value.strip(), f'{label} can’t be empty.')
         _require(len(value) <= MAX_AUTHORING_PROMPT,
                  f'{label} is too long (at most {MAX_AUTHORING_PROMPT} characters).')
+        _check_fields(value, label)
         out[key] = value.strip()
     words = data.get('summary_words')
     _require(_positive_int(words) and words <= MAX_SUMMARY_WORDS,
@@ -224,6 +233,43 @@ def clean_authoring_settings(pack: dict, data) -> dict:
              'Choose a script with a case 1 vignette, a case 1 expert explanation and a knowledge text.')
     out['template'] = data['template']
     return out
+
+
+def _check_fields(text: str, where: str) -> None:
+    unknown = sorted({m.lower() for m in FIELD_RE.findall(text)} - set(AUTHORING_FIELDS))
+    _require(not unknown, f'{where} uses an unknown field: {", ".join("{{%s}}" % u for u in unknown)} '
+                          f'(known: {", ".join("{{%s}}" % f for f in AUTHORING_FIELDS)}).')
+
+
+def authoring_fields(text: str) -> set[str]:
+    """The AUTHORING_FIELDS `text` places."""
+    return {m.lower() for m in FIELD_RE.findall(text)} & set(AUTHORING_FIELDS)
+
+
+def render_authoring(text: str, values: dict[str, str]) -> str:
+    """`text` with each {{field}} replaced by its value, in one pass (an
+    injected document is never itself expanded). Unknown names stay."""
+    def substitute(match: re.Match) -> str:
+        key = match.group(1).lower()
+        return values[key] if key in values else match.group(0)
+    return FIELD_RE.sub(substitute, text)
+
+
+LEGACY_AUTHORING = {
+    'explanation': '<documents>\n{{reference}}\n</documents>\n\n<vignette>\n{{vignette}}\n</vignette>\n\n'
+                   '<symptoms>\n{{symptoms}}\n</symptoms>\n\n',
+    'summary': '<documents>\n{{reference}}\n</documents>\n\n',
+}
+
+
+def authoring_template(part: str, text: str) -> str:
+    """The prompt template of `part`. A prompt that places no field was
+    written as a bare instruction (before prompts were templates): it gets
+    the material in front of it, and the summary its word limit after."""
+    if authoring_fields(text):
+        return text
+    tail = '\n\nLength: at most {{words}} words.' if part == 'summary' else ''
+    return LEGACY_AUTHORING[part] + text + tail
 
 
 def load_pack_file(path) -> dict:

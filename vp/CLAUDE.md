@@ -81,6 +81,11 @@ vp/
    optional in a pack (fallback: placeholder instructions + the pack's
    know/explain/transfer template). Uploaded files and extracted text are
    never stored; the browser keeps them until the case is created.
+   Its prompts are templates over `content.AUTHORING_FIELDS`
+   (`{{vignette}}`, `{{symptoms}}`, `{{reference}}`, `{{words}}`), filled by
+   `content.render_authoring` (the agents' `{{name}}` rule); a prompt with no
+   field gets the material in front (`content.authoring_template`), which
+   keeps pre-template packs and saved settings working.
    Staff may override that section (prompts, `summary_words`, template)
    from the assistant's settings icon: one `AuthoringSettings` row for
    everyone (user null) and one per staff user on top of it, layered by

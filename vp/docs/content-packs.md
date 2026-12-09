@@ -188,27 +188,51 @@ from the author's vignette, the symptoms to explain and reference documents:
 |-----|----------|
 | `template` | the script template the new case uses. Its steps must contain the `case1.vignette`, `case1.expert` and `knowledge` elements |
 | `system` | system prompt for both calls |
-| `explanation` | task for the explanation of the symptoms |
-| `summary` | task for the summary of the documents |
+| `explanation` | prompt template for the explanation of the symptoms |
+| `summary` | prompt template for the summary of the documents |
 | `summary_words` | the summary's word limit (the editor shows a word count against it) |
 
-Each request puts the material first and the instruction last, so the
+The three prompts are templates. These fields are replaced by the author's
+material when the assistant drafts (same rule as the agents' prompts: case
+insensitive, spaces inside the braces allowed, one pass, so a document's own
+`{{…}}` text is never expanded):
+
+| Field | Replaced by |
+|-------|-------------|
+| `{{vignette}}` | the vignette |
+| `{{symptoms}}` | the symptoms the student should explain |
+| `{{reference}}` | the text of the reference documents, one `<document name="file.pdf">…</document>` block each, one after the other |
+| `{{words}}` | `summary_words` |
+
+Any other `{{name}}` is rejected when the pack is loaded or the settings are
+saved. A field a prompt places must not be empty when drafting (a summary
+prompt without `{{vignette}}` doesn't need the vignette). The placeholder
+pack's templates put the material first and the instruction last, so the
 instruction isn't buried under long documents:
 
 ```
 <documents>
-<document name="file.pdf">…extracted text…</document>
+{{reference}}
 </documents>
 
-<vignette>…</vignette>          (explanation only)
+<vignette>
+{{vignette}}
+</vignette>
 
-<symptoms>…</symptoms>          (explanation only)
+<symptoms>
+{{symptoms}}
+</symptoms>
 
-<explanation or summary instruction>
-Length: at most <summary_words> words.   (summary only)
+Write a model explanation of the symptom(s) in <symptoms> …
 ```
 
-Instructions can refer to the material by these tag names.
+and, for the summary, `<documents>` … `</documents>`, the instruction, then
+`Length: at most {{words}} words.`
+
+An `explanation` or `summary` prompt that places no field at all is read as
+a bare instruction, as packs and settings written before prompts were
+templates are: it gets that same material in front of it (and the summary
+its `Length:` line after it).
 
 The new case gets the vignette as case 1, the explanation as case 1's expert
 explanation and the summary as the knowledge text.

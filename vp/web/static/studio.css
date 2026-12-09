@@ -641,4 +641,9 @@ button:disabled { cursor: not-allowed; }
 .as-set-scope { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .as-set-prompt { font: 12px/1.55 var(--font-mono); }
 .as-set-words input { width: 110px; }
+.as-set-fields { display: flex; flex-wrap: wrap; gap: 5px; }
+.as-set-field { border: 0.5px solid var(--c-border-strong); background: transparent; color: var(--c-muted); cursor: pointer; }
+.as-set-field.on { color: var(--c-tag-state); background: var(--c-tag-state-bg); border-color: transparent; }
+.as-set-field:hover { border-color: var(--c-tag-state); }
+.as-settings code { font: 11px var(--font-mono); }
 .as-set-meta { margin-right: auto; }

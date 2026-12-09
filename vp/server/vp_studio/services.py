@@ -16,8 +16,9 @@ from llm import services as llm
 
 from . import casedoc, gnoexport, runtime, sources
 from .content import (
-    AUTHORING_PARTS, AUTHORING_SETTING_KEYS, ContentError, assisted_case_document, authoring_section,
-    authoring_templates, clean_authoring_settings, placeholder_pack, strategy_map, validate_pack,
+    AUTHORING_PARTS, AUTHORING_SETTING_KEYS, ContentError, assisted_case_document,
+    authoring_fields, authoring_section, authoring_template, authoring_templates, clean_authoring_settings,
+    placeholder_pack, render_authoring, strategy_map, validate_pack,
 )
 from .models import AuthoringSettings, Case, ContentPack, PreviewSample, Session
 
@@ -217,32 +218,41 @@ def _clean_documents(documents) -> list[dict]:
     return [d for d in out if d['text'].strip()]
 
 
+# What each field of an authoring prompt needs, in the order they're asked for.
+_MISSING_FIELD = {
+    'reference': 'Add at least one document with text.',
+    'vignette': 'Write the vignette first.',
+    'symptoms': 'Write the symptoms to explain first.',
+}
+
+
 def authoring_draft(user, *, part: str, vignette: str, symptoms: str, documents) -> dict:
     """Draft one text of a new case from the author's material:
     'explanation' (why the patient has the symptoms) or 'summary' (of the
     documents). Returns {text, truncated}.
 
-    The material comes first, each part in its own tag (<documents>,
-    <vignette>, <symptoms>), and the pack's instruction last, so it isn't
-    buried under long documents."""
+    The section's system prompt and the part's prompt are templates: their
+    {{vignette}}, {{symptoms}}, {{reference}} (the documents' text) and
+    {{words}} (the summary's word limit) are filled in; a field they place
+    must not be empty. A prompt that places no field gets the material in
+    front of it (content.authoring_template)."""
     if part not in AUTHORING_PARTS:
         raise StudioError(f'Unknown part {part!r}.')
     section = authoring_for(user)
+    system, prompt = section['system'], authoring_template(part, section[part])
+    used = authoring_fields(system) | authoring_fields(prompt)
     documents = _clean_documents(documents)
-    vignette, symptoms = vignette.strip(), symptoms.strip()
-    if not documents:
-        raise StudioError('Add at least one document with text.')
-    block, truncated = sources.source_block(documents)
-    if part == 'explanation':
-        if not vignette or not symptoms:
-            raise StudioError('Write the vignette and the symptoms to explain first.')
-        parts = [block, f'<vignette>\n{vignette}\n</vignette>', f'<symptoms>\n{symptoms}\n</symptoms>',
-                 section[part]]
-    else:
-        parts = [block, section[part], f"Length: at most {section['summary_words']} words."]
+    reference, truncated = sources.reference_text(documents) if documents else ('', False)
+    values = {'vignette': vignette.strip(), 'symptoms': symptoms.strip(), 'reference': reference,
+              'words': str(section['summary_words'])}
+    for field, message in _MISSING_FIELD.items():
+        if field in used and not values[field]:
+            raise StudioError(message)
+    if 'reference' not in used:
+        truncated = False
     messages = [
-        {'role': 'system', 'content': section['system']},
-        {'role': 'user', 'content': '\n\n'.join(parts)},
+        {'role': 'system', 'content': render_authoring(system, values)},
+        {'role': 'user', 'content': render_authoring(prompt, values)},
     ]
     result = llm.chat(user, messages, purpose=f'vp.author.{part}', temperature=0.4)
     return {'text': _clean(result.text), 'truncated': truncated}

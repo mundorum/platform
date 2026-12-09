@@ -51,19 +51,20 @@ def test_rejects_unusable_files(name, data, message):
         sources.extract_text(name, data)
 
 
-def test_source_block_shares_the_budget_fairly():
+def test_reference_text_shares_the_budget_fairly():
     docs = [{'name': 'short', 'text': 'a' * 10}, {'name': 'long', 'text': 'b' * 500},
             {'name': 'empty', 'text': '  '}]
-    text, truncated = sources.source_block(docs, limit=110)
+    text, truncated = sources.reference_text(docs, limit=110)
     assert truncated
     assert '<document name="short">\n' + 'a' * 10 + '\n</document>' in text
     assert '<document name="long">\n' + 'b' * 100 + '\n[…]\n</document>' in text
     assert 'empty' not in text
-    assert sources.source_block(docs, limit=1000) == (
-        '<documents>\n<document name="short">\n' + 'a' * 10 + '\n</document>\n'
-        '<document name="long">\n' + 'b' * 500 + '\n</document>\n</documents>', False)
-    assert sources.source_block([{'name': 'a "b".txt', 'text': 'x'}])[0].startswith(
-        '<documents>\n<document name="a \'b\'.txt">')
+    # One tagged block per document: the tags separate them.
+    assert sources.reference_text(docs, limit=1000) == (
+        '<document name="short">\n' + 'a' * 10 + '\n</document>\n'
+        '<document name="long">\n' + 'b' * 500 + '\n</document>', False)
+    assert sources.reference_text([{'name': 'a "b".txt', 'text': 'x'}])[0].startswith(
+        '<document name="a \'b\'.txt">')
 
 
 # ── the pack's authoring section (pure) ───────────────────────────────────────
@@ -78,6 +79,7 @@ def test_placeholder_names_its_authoring_template():
     (lambda a: a.pop('summary'), 'authoring.summary must be text'),
     (lambda a: a.update(summary_words=0), 'summary_words'),
     (lambda a: a.update(template='explain_reflect'), 'no element for knowledge'),
+    (lambda a: a.update(summary='{{reference}} {{documents}}'), r'authoring.summary uses an unknown field: \{\{documents\}\}'),
 ])
 def test_invalid_authoring_sections_are_rejected(mutate, message):
     pack = copy.deepcopy(content.placeholder_pack())
@@ -96,6 +98,25 @@ def test_pack_without_authoring_uses_its_know_explain_transfer_template():
     section = content.authoring_section(pack)
     assert section['template'] == 'x_recall_explain_transfer'
     assert section['summary'] == content.placeholder_pack()['authoring']['summary']
+
+
+# ── prompt templates (pure) ───────────────────────────────────────────────────
+
+def test_fields_are_rendered_in_one_pass():
+    values = {'vignette': 'V {{symptoms}}', 'symptoms': 'S', 'reference': 'R', 'words': '9'}
+    text = 'A {{vignette}} B {{ Symptoms }} C {{REFERENCE}} D {{words}} E {{other}}'
+    assert content.authoring_fields(text) == {'vignette', 'symptoms', 'reference', 'words'}
+    # Case and inner spaces don't matter; an injected value is never expanded; unknown names stay.
+    assert content.render_authoring(text, values) == 'A V {{symptoms}} B S C R D 9 E {{other}}'
+
+
+def test_a_prompt_without_fields_gets_the_material_in_front():
+    assert content.authoring_template('explanation', 'Explain.') == (
+        '<documents>\n{{reference}}\n</documents>\n\n<vignette>\n{{vignette}}\n</vignette>\n\n'
+        '<symptoms>\n{{symptoms}}\n</symptoms>\n\nExplain.')
+    assert content.authoring_template('summary', 'Sum up.') == (
+        '<documents>\n{{reference}}\n</documents>\n\nSum up.\n\nLength: at most {{words}} words.')
+    assert content.authoring_template('summary', 'Sum up {{reference}}.') == 'Sum up {{reference}}.'
 
 
 def test_assisted_case_puts_each_text_in_place():
@@ -149,12 +170,13 @@ def test_draft_explanation_uses_vignette_symptoms_and_documents(api, fake_llm):
     pack = content.placeholder_pack()['authoring']
     system, user = fake_llm.calls[0]['messages']
     assert system['content'] == pack['system']
-    # The material first, each part tagged; the instruction last.
+    # The placeholder's template: the material first, each part tagged; the instruction last.
+    instruction = pack['explanation'].split('</symptoms>\n\n', 1)[1]
     assert user['content'] == (
         '<documents>\n<document name="guide.pdf">\nIron deficiency reduces haemoglobin.\n</document>\n</documents>'
         '\n\n<vignette>\nA 30-year-old woman, tired for months.\n</vignette>'
         '\n\n<symptoms>\nFatigue; pale skin.\n</symptoms>'
-        f"\n\n{pack['explanation']}")
+        f"\n\n{instruction}")
     assert LLMUsage.objects.get().purpose == 'vp.author.explanation'
 
 
@@ -162,7 +184,7 @@ def test_draft_summary_states_the_word_limit(api, fake_llm):
     r = api.post('/vp/api/authoring/draft/', {**DRAFT, 'part': 'summary', 'vignette': ''}, format='json')
     assert r.status_code == 200, r.content
     user = fake_llm.calls[0]['messages'][1]['content']
-    assert user.endswith(f"{content.placeholder_pack()['authoring']['summary']}\n\nLength: at most 400 words.")
+    assert user.endswith('in plain paragraphs.\n\nLength: at most 400 words.')
     assert user.startswith('<documents>') and '<vignette>' not in user
     assert LLMUsage.objects.get().purpose == 'vp.author.summary'
 
@@ -177,6 +199,33 @@ def test_draft_rejects_incomplete_material(api, fake_llm, change, message):
     r = api.post('/vp/api/authoring/draft/', {**DRAFT, 'part': 'explanation', **change}, format='json')
     assert r.status_code == 400 and message in r.json()['detail']
     assert fake_llm.calls == []
+
+
+def test_draft_follows_the_template_and_needs_only_the_fields_it_places(staff, fake_llm):
+    staff.put('/vp/api/authoring/settings/', {'scope': 'me', 'settings': settings_for(
+        system='Tutor for {{symptoms}}.',
+        explanation='Explain {{ symptoms }} in {{vignette}}.\n--- sources ---\n{{reference}}',
+        summary='Summarize in {{words}} words:\n{{reference}}')}, format='json')
+    two = [{'name': 'a.txt', 'text': 'Alpha.'}, {'name': 'b.txt', 'text': 'Beta.'}]
+    r = staff.post('/vp/api/authoring/draft/', {**DRAFT, 'documents': two, 'part': 'explanation'}, format='json')
+    assert r.status_code == 200, r.content
+    system, user = fake_llm.calls[0]['messages']
+    assert system['content'] == 'Tutor for Fatigue; pale skin..'
+    assert user['content'] == ('Explain Fatigue; pale skin. in A 30-year-old woman, tired for months..\n'
+                               '--- sources ---\n<document name="a.txt">\nAlpha.\n</document>\n'
+                               '<document name="b.txt">\nBeta.\n</document>')
+    # The system prompt places {{symptoms}}, so the summary needs them too.
+    r = staff.post('/vp/api/authoring/draft/', {**DRAFT, 'part': 'summary', 'symptoms': ''}, format='json')
+    assert r.status_code == 400 and 'symptoms' in r.json()['detail']
+
+
+def test_a_template_without_reference_needs_no_documents(staff, fake_llm):
+    staff.put('/vp/api/authoring/settings/', {'scope': 'me', 'settings': settings_for(
+        explanation='Explain {{symptoms}} in {{vignette}}.')}, format='json')
+    r = staff.post('/vp/api/authoring/draft/', {**DRAFT, 'documents': [], 'part': 'explanation'}, format='json')
+    assert r.status_code == 200, r.content
+    assert fake_llm.calls[0]['messages'][1]['content'] == (
+        'Explain Fatigue; pale skin. in A 30-year-old woman, tired for months..')
 
 
 def test_create_case_from_the_assistant(api):
@@ -211,6 +260,7 @@ def test_only_eligible_scripts_can_be_chosen():
     ({'summary_words': '400'}, 'word limit'),
     ({'summary_words': content.MAX_SUMMARY_WORDS + 1}, 'word limit'),
     ({'template': 'explain_reflect'}, 'Choose a script'),
+    ({'explanation': 'Explain {{symtoms}}.'}, r'The explanation prompt uses an unknown field: \{\{symtoms\}\}'),
 ])
 def test_invalid_authoring_settings_are_rejected(changes, message):
     with pytest.raises(content.ContentError, match=message):
