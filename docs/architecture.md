@@ -96,7 +96,7 @@ copy of the same palette.
 | `db` | `postgres:16` | volume `mundorum_db` (external) |
 | `server` | `server/Dockerfile` | gunicorn, sync workers (`WEB_CONCURRENCY`, default 4), `--timeout 3700` (see the Dockerfile for why) |
 | `noid-processing` | `noid/processing/Dockerfile` | internal only, bearer-token protected |
-| `agents` | `agents/app/Dockerfile` | LLM Agents (FastAPI), internal only, bearer-token protected; built with `WITH_OLLAMA=0` |
+| `agents` | `agents/app/Dockerfile` | LLM Agents (FastAPI), internal only, bearer-token protected; built with `WITH_OLLAMA=0` and `TORCH_VARIANT=cpu` (image ≈ 3 GB) |
 
 Every image except `agents` is built from the repository root. The root
 `.dockerignore` keeps secrets, `.env`, dev data and unrelated subprojects out
@@ -127,7 +127,9 @@ browser ─▶ server /agents/<path> ──────────────�
   unbuffered (`StreamingHttpResponse`), and each run holds a gunicorn worker.
 - **Models, as for noid.** Internal LLMs use the Ollama on the Docker host
   (`OLLAMA_BASE_URL`, `host.docker.internal`); NER models download into the
-  `mundorum_agents_cache` volume. External providers read the same
+  `mundorum_agents_cache` volume, on CPU: the image installs PyTorch's
+  CPU-only build (`TORCH_VARIANT=cpu`), without the ~4 GB of CUDA libraries
+  the default build carries. External providers read the same
   `secrets/<provider>_api_key` files, through the app's own copy of the
   gateway (`agents/app/llm_gateway.py`): no usage log or per-user limit yet.
 - **Storage.** Configurations stay in each browser's local storage, as in the

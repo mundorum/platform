@@ -19,6 +19,11 @@ For local development without Docker, see [dev-setup.md](dev-setup.md).
 - [Docker Engine](https://docs.docker.com/engine/install/) 24+
 - [Docker Compose plugin](https://docs.docker.com/compose/install/) v2 (bundled with Docker Desktop; on Linux install the `docker-compose-plugin` package)
 - Git
+- Disk: about 5 GB for the images (the `agents` image alone is ≈ 3 GB and
+  needs ≈ 2 GB more while it builds), plus the host's Ollama models. A build
+  that fails with `No space left on device` ran out of space in Docker's data
+  directory (`docker info --format '{{.DockerRootDir}}'`, then `df -h` on it);
+  `docker builder prune` frees the layers a failed build left behind.
 - For LLM Agents' internal models: [Ollama](https://ollama.com) on the Docker
   host (see *LLM Agents and Ollama* below)
 

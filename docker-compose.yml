@@ -107,6 +107,7 @@ services:
       context: ./agents/app
       args:
         WITH_OLLAMA: "0"          # no Ollama inside: the host's is used
+        TORCH_VARIANT: cpu        # CPU-only PyTorch: no GPU here; image ~3 GB instead of ~7
     volumes:
       - ./secrets:/run/secrets:ro
       # Hugging Face and sentence-transformers downloads (NER models,
