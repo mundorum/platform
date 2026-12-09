@@ -5,6 +5,9 @@ Pure Python — no Django imports.
 
 Nothing here is stored: the browser keeps the extracted text while the
 author works in the assistant and sends it back with each draft request.
+
+The LLM Agents app (agents/app/documents.py) mirrors this module: same
+extraction, same <document> blocks for a prompt. Keep the two in step.
 """
 from __future__ import annotations
 
@@ -72,15 +75,18 @@ def word_count(text: str) -> int:
     return len(text.split())
 
 
-def reference_text(documents: list[dict], limit: int = MAX_SOURCE_CHARS) -> tuple[str, bool]:
-    """The documents as the {{reference}} of a prompt: one
-    <document name="…">…</document> block each, one after the other, with
-    at most `limit` characters of document text; returns (text, truncated).
-    A document shorter than its fair share leaves the rest to the longer
-    ones."""
+def document_blocks(documents: list[dict], limit: int = MAX_SOURCE_CHARS) -> tuple[str, bool]:
+    """The documents as one <document name="…">…</document> block each,
+    one after the other, with no wrapper (a prompt template adds its own,
+    e.g. <documents>{{reference}}</documents>), with at most `limit` characters
+    of document text; returns (text, truncated). A document shorter than its
+    fair share leaves the rest to the longer ones.
+    No documents with text → ('', False)."""
     docs = [(str(d.get('name') or f'Document {i + 1}').replace('"', "'"), str(d.get('text') or ''))
             for i, d in enumerate(documents)]
     docs = [(name, text) for name, text in docs if text.strip()]
+    if not docs:
+        return '', False
     budget, shares = limit, {}
     for left, i in enumerate(sorted(range(len(docs)), key=lambda i: len(docs[i][1]))):
         shares[i] = min(len(docs[i][1]), budget // (len(docs) - left))

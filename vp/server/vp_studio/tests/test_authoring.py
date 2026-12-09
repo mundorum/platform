@@ -51,19 +51,19 @@ def test_rejects_unusable_files(name, data, message):
         sources.extract_text(name, data)
 
 
-def test_reference_text_shares_the_budget_fairly():
+def test_document_blocks_share_the_budget_fairly():
     docs = [{'name': 'short', 'text': 'a' * 10}, {'name': 'long', 'text': 'b' * 500},
             {'name': 'empty', 'text': '  '}]
-    text, truncated = sources.reference_text(docs, limit=110)
+    text, truncated = sources.document_blocks(docs, limit=110)
     assert truncated
     assert '<document name="short">\n' + 'a' * 10 + '\n</document>' in text
     assert '<document name="long">\n' + 'b' * 100 + '\n[…]\n</document>' in text
     assert 'empty' not in text
     # One tagged block per document: the tags separate them.
-    assert sources.reference_text(docs, limit=1000) == (
+    assert sources.document_blocks(docs, limit=1000) == (
         '<document name="short">\n' + 'a' * 10 + '\n</document>\n'
         '<document name="long">\n' + 'b' * 500 + '\n</document>', False)
-    assert sources.reference_text([{'name': 'a "b".txt', 'text': 'x'}])[0].startswith(
+    assert sources.document_blocks([{'name': 'a "b".txt', 'text': 'x'}])[0].startswith(
         '<document name="a \'b\'.txt">')
 
 
@@ -80,6 +80,8 @@ def test_placeholder_names_its_authoring_template():
     (lambda a: a.update(summary_words=0), 'summary_words'),
     (lambda a: a.update(template='explain_reflect'), 'no element for knowledge'),
     (lambda a: a.update(summary='{{reference}} {{documents}}'), r'authoring.summary uses an unknown field: \{\{documents\}\}'),
+    (lambda a: a.update(summary_temperature=2.5), 'summary_temperature must be a number from 0 to 2'),
+    (lambda a: a.update(explanation_temperature='0.4'), 'explanation_temperature must be a number'),
 ])
 def test_invalid_authoring_sections_are_rejected(mutate, message):
     pack = copy.deepcopy(content.placeholder_pack())
@@ -110,13 +112,12 @@ def test_fields_are_rendered_in_one_pass():
     assert content.render_authoring(text, values) == 'A V {{symptoms}} B S C R D 9 E {{other}}'
 
 
-def test_a_prompt_without_fields_gets_the_material_in_front():
-    assert content.authoring_template('explanation', 'Explain.') == (
-        '<documents>\n{{reference}}\n</documents>\n\n<vignette>\n{{vignette}}\n</vignette>\n\n'
-        '<symptoms>\n{{symptoms}}\n</symptoms>\n\nExplain.')
-    assert content.authoring_template('summary', 'Sum up.') == (
-        '<documents>\n{{reference}}\n</documents>\n\nSum up.\n\nLength: at most {{words}} words.')
-    assert content.authoring_template('summary', 'Sum up {{reference}}.') == 'Sum up {{reference}}.'
+def test_temperatures_default_when_the_pack_has_none():
+    pack = copy.deepcopy(content.placeholder_pack())
+    del pack['authoring']['explanation_temperature'], pack['authoring']['summary_temperature']
+    content.validate_pack(pack)
+    section = content.authoring_section(pack)
+    assert section['explanation_temperature'] == section['summary_temperature'] == 0.4
 
 
 def test_assisted_case_puts_each_text_in_place():
@@ -177,6 +178,7 @@ def test_draft_explanation_uses_vignette_symptoms_and_documents(api, fake_llm):
         '\n\n<vignette>\nA 30-year-old woman, tired for months.\n</vignette>'
         '\n\n<symptoms>\nFatigue; pale skin.\n</symptoms>'
         f"\n\n{instruction}")
+    assert fake_llm.calls[0]['temperature'] == 0.4
     assert LLMUsage.objects.get().purpose == 'vp.author.explanation'
 
 
@@ -217,6 +219,17 @@ def test_draft_follows_the_template_and_needs_only_the_fields_it_places(staff, f
     # The system prompt places {{symptoms}}, so the summary needs them too.
     r = staff.post('/vp/api/authoring/draft/', {**DRAFT, 'part': 'summary', 'symptoms': ''}, format='json')
     assert r.status_code == 400 and 'symptoms' in r.json()['detail']
+
+
+def test_a_prompt_gets_only_the_material_it_places(staff, fake_llm):
+    staff.put('/vp/api/authoring/settings/', {'scope': 'me', 'settings': settings_for(
+        system='', summary='Summarize the documents.', summary_temperature=1.25)}, format='json')
+    r = staff.post('/vp/api/authoring/draft/', {**DRAFT, 'part': 'summary'}, format='json')
+    assert r.status_code == 200, r.content
+    call = fake_llm.calls[0]
+    # No material added around it, no empty system message, the draft's own temperature.
+    assert call['messages'] == [{'role': 'user', 'content': 'Summarize the documents.'}]
+    assert call['temperature'] == 1.25
 
 
 def test_a_template_without_reference_needs_no_documents(staff, fake_llm):
@@ -261,6 +274,8 @@ def test_only_eligible_scripts_can_be_chosen():
     ({'summary_words': content.MAX_SUMMARY_WORDS + 1}, 'word limit'),
     ({'template': 'explain_reflect'}, 'Choose a script'),
     ({'explanation': 'Explain {{symtoms}}.'}, r'The explanation prompt uses an unknown field: \{\{symtoms\}\}'),
+    ({'explanation_temperature': -0.1}, 'The explanation temperature must be a number from 0 to 2'),
+    ({'summary_temperature': None}, 'The summary temperature must be a number'),
 ])
 def test_invalid_authoring_settings_are_rejected(changes, message):
     with pytest.raises(content.ContentError, match=message):
@@ -294,7 +309,8 @@ def test_settings_view_shows_defaults_and_scripts(staff):
 
 def test_settings_for_me_shape_only_my_drafts(staff, api, fake_llm):
     r = staff.put('/vp/api/authoring/settings/', {'scope': 'me', 'settings': settings_for(
-        system='My system.', summary='My summary task.', summary_words=50, template='recall_explain')}, format='json')
+        system='My system.', summary='My summary task.\n\nLength: at most {{words}} words.', summary_words=50,
+        template='recall_explain')}, format='json')
     assert r.status_code == 200, r.content
     assert r.json()['mine']['updated_by'] == 'staff@example.org' and r.json()['everyone'] is None
     assert staff.get('/vp/api/content/').json()['authoring'] == {'template': 'recall_explain', 'summary_words': 50}
@@ -337,3 +353,20 @@ def test_reset_and_bad_requests(staff):
     assert staff.delete('/vp/api/authoring/settings/?scope=all').status_code == 400
     r = staff.put('/vp/api/authoring/settings/', {'scope': 'me', 'settings': settings_for(summary='')}, format='json')
     assert r.status_code == 400 and 'summary prompt' in r.json()['detail']
+
+
+def test_migration_turns_saved_bare_prompts_into_templates(django_user_model):
+    import importlib
+
+    from django.apps import apps
+    migration = importlib.import_module('vp_studio.migrations.0004_authoring_prompt_templates')
+    user = django_user_model.objects.create_user(username='s', email='s@example.org', is_staff=True)
+    bare = AuthoringSettings.objects.create(user=None, data=settings_for(explanation='Explain.', summary='Sum up.'))
+    done = AuthoringSettings.objects.create(user=user, data=settings_for())
+    migration.to_templates(apps, None)
+    bare.refresh_from_db(), done.refresh_from_db()
+    assert bare.data['explanation'] == (
+        '<documents>\n{{reference}}\n</documents>\n\n<vignette>\n{{vignette}}\n</vignette>\n\n'
+        '<symptoms>\n{{symptoms}}\n</symptoms>\n\nExplain.')
+    assert bare.data['summary'] == '<documents>\n{{reference}}\n</documents>\n\nSum up.\n\nLength: at most {{words}} words.'
+    assert done.data == settings_for()

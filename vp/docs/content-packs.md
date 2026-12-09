@@ -181,16 +181,17 @@ from the author's vignette, the symptoms to explain and reference documents:
 
 ```json
 {"template": "explain_transfer", "system": "…", "explanation": "…", "summary": "…",
- "summary_words": 400}
+ "summary_words": 400, "explanation_temperature": 0.4, "summary_temperature": 0.4}
 ```
 
 | Key | Used for |
 |-----|----------|
 | `template` | the script template the new case uses. Its steps must contain the `case1.vignette`, `case1.expert` and `knowledge` elements |
-| `system` | system prompt for both calls |
+| `system` | system prompt for both calls; when empty, no system message is sent |
 | `explanation` | prompt template for the explanation of the symptoms |
 | `summary` | prompt template for the summary of the documents |
 | `summary_words` | the summary's word limit (the editor shows a word count against it) |
+| `explanation_temperature`, `summary_temperature` | optional: the temperature of each draft's call, 0 to 2 (default 0.4) |
 
 The three prompts are templates. These fields are replaced by the author's
 material when the assistant drafts (same rule as the agents' prompts: case
@@ -201,14 +202,20 @@ insensitive, spaces inside the braces allowed, one pass, so a document's own
 |-------|-------------|
 | `{{vignette}}` | the vignette |
 | `{{symptoms}}` | the symptoms the student should explain |
-| `{{reference}}` | the text of the reference documents, one `<document name="file.pdf">…</document>` block each, one after the other |
+| `{{reference}}` | the text of the reference documents, one `<document name="file.pdf">…</document>` block each, one after the other, with no wrapper around them |
 | `{{words}}` | `summary_words` |
 
 Any other `{{name}}` is rejected when the pack is loaded or the settings are
-saved. A field a prompt places must not be empty when drafting (a summary
-prompt without `{{vignette}}` doesn't need the vignette). The placeholder
-pack's templates put the material first and the instruction last, so the
-instruction isn't buried under long documents:
+saved. The LLM gets exactly the rendered prompts: nothing is added around
+them, so a prompt that places no field gets none of the author's material.
+A field a prompt places must not be empty when drafting (a summary prompt
+without `{{vignette}}` doesn't need the vignette). These are the rules of the
+LLM Agents app's prompts too (`{{reference}}` gives what a PDF data source's
+`{{label}}` gives there), so a prompt can be tried there and brought back.
+
+The placeholder pack's templates wrap each part in its own tag, as they wrap
+`{{reference}}` in `<documents>`, and put the material first and the
+instruction last, so the instruction isn't buried under long documents:
 
 ```
 <documents>
@@ -229,10 +236,9 @@ Write a model explanation of the symptom(s) in <symptoms> …
 and, for the summary, `<documents>` … `</documents>`, the instruction, then
 `Length: at most {{words}} words.`
 
-An `explanation` or `summary` prompt that places no field at all is read as
-a bare instruction, as packs and settings written before prompts were
-templates are: it gets that same material in front of it (and the summary
-its `Length:` line after it).
+Settings saved before prompts were templates (bare instructions, with the
+material added around them by the server) were turned into templates that
+send the same text by migration `0004_authoring_prompt_templates`.
 
 The new case gets the vignette as case 1, the explanation as case 1's expert
 explanation and the summary as the knowledge text.
@@ -241,7 +247,7 @@ A pack without this section uses the placeholder's instructions with the
 pack's own template whose steps are `know`, `explain`, `transfer` (or its
 `default_template` if it has none).
 
-Staff can override all five keys from the assistant's settings panel, either
+Staff can override all seven keys from the assistant's settings panel, either
 for everyone or for themselves (`AuthoringSettings`,
 `/vp/api/authoring/settings/`, staff only). These overrides sit on top of the
 pack. Loading a new pack keeps them. If the overridden `template` is no

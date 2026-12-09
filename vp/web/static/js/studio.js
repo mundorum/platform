@@ -474,14 +474,17 @@ const GalleryView = {
 const words = text => (text || '').split(/\s+/).filter(Boolean).length;
 const materialSig = a => JSON.stringify([a.vignette.trim(), a.symptoms.trim(), a.files.map(f => [f.name, f.size, f.lastModified])]);
 
-// Staff settings of the authoring assistant: its prompts, the summary's word
-// limit and the script a new case uses, for the user only or for everyone.
-// The prompts are templates: {{field}} places the author's material
-// (content.AUTHORING_FIELDS; same rule as the server's FIELD_RE).
+// Staff settings of the authoring assistant: its prompts, each draft's
+// temperature, the summary's word limit and the script a new case uses, for
+// the user only or for everyone. The prompts are templates: {{field}} places
+// the author's material (content.AUTHORING_FIELDS; same rule as the server's
+// FIELD_RE) and nothing else is added.
 const SETTING_PROMPTS = [
-  { key: 'system', label: 'System prompt', hint: 'sent with both drafts', rows: 4 },
-  { key: 'explanation', label: 'Explanation of the symptoms', hint: 'the request for the explanation', rows: 12 },
-  { key: 'summary', label: 'Summary of the documents', hint: 'the request for the summary', rows: 9 },
+  { key: 'system', label: 'System prompt', hint: 'sent with both drafts; leave it empty to send none', rows: 4 },
+  { key: 'explanation', label: 'Explanation of the symptoms', hint: 'the request for the explanation', rows: 12,
+    temperature: 'explanation_temperature' },
+  { key: 'summary', label: 'Summary of the documents', hint: 'the request for the summary', rows: 9,
+    temperature: 'summary_temperature' },
 ];
 const AUTHORING_FIELDS = [
   { key: 'vignette', title: 'The vignette' },
@@ -539,7 +542,9 @@ const AuthoringSettingsDialog = {
       try { apply(await request()); toast(done, { ms: 2500 }); } catch (e) { error.value = e.message; } finally { busy.value = false; }
     }
     const save = () => run(() => api('/vp/api/authoring/settings/', { method: 'PUT', body: {
-      scope: scope.value, settings: { ...form.value, summary_words: Number(form.value.summary_words) },
+      scope: scope.value, settings: { ...form.value, summary_words: Number(form.value.summary_words),
+        explanation_temperature: Number(form.value.explanation_temperature),
+        summary_temperature: Number(form.value.summary_temperature) },
     } }), scope.value === 'me' ? 'Saved for you.' : 'Saved for everyone.');
     function reset() {
       const who = scope.value === 'me' ? 'your own settings' : 'the settings for everyone';
@@ -609,12 +614,15 @@ const AuthoringSettingsDialog = {
           <div class="as-set-fields">
             <button v-for="f in AUTHORING_FIELDS" :key="f.key" class="chip-field as-set-field" :class="{on: uses(p.key, f.key)}"
                     :title="f.title" @click="insertField(p.key, f.key)">[[ token(f.key) ]]</button>
+            <label class="as-set-temp" v-if="p.temperature" title="Temperature of this draft's LLM call (0–2)">
+              <span>Temperature</span>
+              <input class="as-input" type="number" min="0" max="2" step="0.05" v-model.number="form[p.temperature]">
+            </label>
           </div>
           <p class="as-error" v-if="unknown(p.key).length"><i class="ti ti-alert-circle"></i>
             Unknown field: [[ unknown(p.key).map(token).join(', ') ]]</p>
-          <p class="as-note" v-else-if="bare(p.key)"><i class="ti ti-info-circle"></i>
-            This prompt places no field, so the assistant puts the documents[[ p.key === 'explanation' ? ', the vignette and the symptoms' : '' ]]
-            before it[[ p.key === 'summary' ? ' and the word limit after it' : '' ]], as earlier versions did.</p>
+          <p class="as-note" v-else-if="bare(p.key)"><i class="ti ti-alert-triangle"></i>
+            This prompt places no field, so the LLM gets none of the author’s material with it.</p>
         </div>
         <label class="as-field as-set-words">
           <span class="as-label">Summary word limit <span class="as-opt">fills <code>{{words}}</code></span></span>

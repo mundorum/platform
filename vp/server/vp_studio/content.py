@@ -36,10 +36,15 @@ AUTHORING_FALLBACK_STEPS = ['know', 'explain', 'transfer']
 # with the names their errors use.
 AUTHORING_PROMPT_LABELS = {'system': 'The system prompt', 'explanation': 'The explanation prompt',
                            'summary': 'The summary prompt'}
-AUTHORING_SETTING_KEYS = ('template', *AUTHORING_PROMPT_LABELS, 'summary_words')
+# The temperature of each draft's LLM call; optional in a pack.
+AUTHORING_TEMPERATURES = {'explanation_temperature': 'The explanation temperature',
+                          'summary_temperature': 'The summary temperature'}
+DEFAULT_AUTHORING_TEMPERATURE = 0.4
+MAX_TEMPERATURE = 2
+AUTHORING_SETTING_KEYS = ('template', *AUTHORING_PROMPT_LABELS, 'summary_words', *AUTHORING_TEMPERATURES)
 # Fields an authoring prompt places with {{name}}: the author's vignette and
-# symptoms, the reference documents' text (see sources.reference_text) and
-# the summary's word limit.
+# symptoms, the reference documents' text (see sources.document_blocks) and
+# the summary's word limit. A prompt gets only the material it places.
 AUTHORING_FIELDS = ('vignette', 'symptoms', 'reference', 'words')
 # Same rule as the agents' prompts: case insensitive, inner spaces allowed.
 FIELD_RE = re.compile(r'\{\{\s*([^{}]+?)\s*\}\}')
@@ -194,12 +199,19 @@ def _validate_authoring(pack: dict) -> None:
         _check_fields(section[key], f'authoring.{key}')
     _require(_positive_int(section.get('summary_words')),
              'authoring.summary_words must be a positive whole number.')
+    for key in AUTHORING_TEMPERATURES:
+        _require(key not in section or _temperature(section[key]),
+                 f'authoring.{key} must be a number from 0 to {MAX_TEMPERATURE}.')
     missing = _missing_authoring_refs(pack, template)
     _require(not missing, f'authoring.template has no element for {", ".join(missing)}.')
 
 
 def _positive_int(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _temperature(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= MAX_TEMPERATURE
 
 
 def _missing_authoring_refs(pack: dict, template_id: str) -> list[str]:
@@ -220,7 +232,8 @@ def clean_authoring_settings(pack: dict, data) -> dict:
     out = {}
     for key, label in AUTHORING_PROMPT_LABELS.items():
         value = data.get(key)
-        _require(isinstance(value, str) and value.strip(), f'{label} can’t be empty.')
+        # An empty system prompt is allowed: it isn't sent.
+        _require(isinstance(value, str) and (value.strip() or key == 'system'), f'{label} can’t be empty.')
         _require(len(value) <= MAX_AUTHORING_PROMPT,
                  f'{label} is too long (at most {MAX_AUTHORING_PROMPT} characters).')
         _check_fields(value, label)
@@ -229,6 +242,9 @@ def clean_authoring_settings(pack: dict, data) -> dict:
     _require(_positive_int(words) and words <= MAX_SUMMARY_WORDS,
              f'The word limit must be a whole number from 1 to {MAX_SUMMARY_WORDS}.')
     out['summary_words'] = words
+    for key, label in AUTHORING_TEMPERATURES.items():
+        _require(_temperature(data.get(key)), f'{label} must be a number from 0 to {MAX_TEMPERATURE}.')
+        out[key] = float(data[key])
     _require(data.get('template') in authoring_templates(pack),
              'Choose a script with a case 1 vignette, a case 1 expert explanation and a knowledge text.')
     out['template'] = data['template']
@@ -253,23 +269,6 @@ def render_authoring(text: str, values: dict[str, str]) -> str:
         key = match.group(1).lower()
         return values[key] if key in values else match.group(0)
     return FIELD_RE.sub(substitute, text)
-
-
-LEGACY_AUTHORING = {
-    'explanation': '<documents>\n{{reference}}\n</documents>\n\n<vignette>\n{{vignette}}\n</vignette>\n\n'
-                   '<symptoms>\n{{symptoms}}\n</symptoms>\n\n',
-    'summary': '<documents>\n{{reference}}\n</documents>\n\n',
-}
-
-
-def authoring_template(part: str, text: str) -> str:
-    """The prompt template of `part`. A prompt that places no field was
-    written as a bare instruction (before prompts were templates): it gets
-    the material in front of it, and the summary its word limit after."""
-    if authoring_fields(text):
-        return text
-    tail = '\n\nLength: at most {{words}} words.' if part == 'summary' else ''
-    return LEGACY_AUTHORING[part] + text + tail
 
 
 def load_pack_file(path) -> dict:
@@ -305,6 +304,7 @@ def authoring_section(pack: dict, *overrides: dict | None) -> dict:
         template = next((t['id'] for t in pack['templates'] if t['steps'] == AUTHORING_FALLBACK_STEPS),
                         pack['default_template'])
         section = {**placeholder_pack()['authoring'], 'template': template}
+    section = {**{key: DEFAULT_AUTHORING_TEMPERATURE for key in AUTHORING_TEMPERATURES}, **section}
     for override in filter(None, overrides):
         template = override.get('template')
         if template not in authoring_templates(pack):

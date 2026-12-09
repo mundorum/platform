@@ -83,10 +83,12 @@ vp/
    never stored; the browser keeps them until the case is created.
    Its prompts are templates over `content.AUTHORING_FIELDS`
    (`{{vignette}}`, `{{symptoms}}`, `{{reference}}`, `{{words}}`), filled by
-   `content.render_authoring` (the agents' `{{name}}` rule); a prompt with no
-   field gets the material in front (`content.authoring_template`), which
-   keeps pre-template packs and saved settings working.
-   Staff may override that section (prompts, `summary_words`, template)
+   `content.render_authoring` (the agents' `{{name}}` rule). Nothing is added
+   around them: they mirror the LLM Agents app's prompts so authors can try
+   one there and bring it back. `{{reference}}` is `sources.document_blocks`
+   (no `<documents>` wrapper; mirrored by `agents/app/documents.py`); an
+   empty system prompt is not sent; each draft has its own temperature.
+   Staff may override that section (prompts, temperatures, `summary_words`, template)
    from the assistant's settings icon: one `AuthoringSettings` row for
    everyone (user null) and one per staff user on top of it, layered by
    `content.authoring_section(pack, everyone, mine)`. Only staff

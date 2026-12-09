@@ -365,7 +365,9 @@
     "system": "You help a medical educator create an educational activity on clinical reasoning based on self-explanation: students explain a clinical case in their own words, and a tutor gives them feedback. Base your answers on the vignette and the reference documents you are given; do not invent findings. Reply with only the requested text: no preamble, no quotes, no markdown headings.",
     "explanation": "<documents>\n{{reference}}\n</documents>\n\n<vignette>\n{{vignette}}\n</vignette>\n\n<symptoms>\n{{symptoms}}\n</symptoms>\n\nWrite a model explanation of the symptom(s) in <symptoms> for the patient described in <vignette>, drawing on the scientific content of the reference documents in <documents>. The tutor uses it as the reference when giving feedback on a student's own explanation of the case.\n\nThe students are in the first half of their medical training, so keep the explanation concise. Focus on the pathophysiological elements of the patient's condition that are relevant to its management, and explain these concepts without naming specific medications. Link the patient's findings, through the underlying mechanisms, to each symptom, in short numbered points with one idea per point.",
     "summary": "<documents>\n{{reference}}\n</documents>\n\nSummarize the reference documents in <documents> as a knowledge text for the activity: the key concepts a student needs in order to explain the case, in plain paragraphs.\n\nLength: at most {{words}} words.",
-    "summary_words": 400
+    "summary_words": 400,
+    "explanation_temperature": 0.4,
+    "summary_temperature": 0.4
   },
   "preview": {
     "system": "You produce short preview samples of what a student will see in a virtual patient activity. Follow the author's prompt and strategies faithfully, at the given student level. Never mention that this is a sample.",

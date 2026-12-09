@@ -52,8 +52,10 @@ per turn or at end.
   be read.
 - **Authoring Assistant settings** (staff only: the faint
   <i>adjustments</i> icon beside *Start over*). Edit the system prompt, the
-  explanation and summary prompts, the summary's word limit and the script
-  the new case uses. The prompts are templates: `{{vignette}}`,
+  explanation and summary prompts with each draft's temperature, the
+  summary's word limit and the script the new case uses. The prompts are
+  templates (nothing is added around them; an empty system prompt is not
+  sent): `{{vignette}}`,
   `{{symptoms}}`, `{{reference}}` (the documents' text, one tagged block per
   document) and `{{words}}` (the word limit) place the author's material;
   click a field under a prompt to insert it at the cursor. See
