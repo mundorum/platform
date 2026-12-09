@@ -303,6 +303,13 @@ docker compose up -d --build
 docker compose exec server python manage.py migrate   # if there are new migrations
 ```
 
+The update that moved LLM Agents' *Save Config* / *Load Config* into the
+database adds the `agents` migration (table `agents_agentconfig`): run
+`migrate` once after it, or the page reports that the platform's
+configurations are unreachable and keeps them in the browser. Configurations
+users had saved in their browsers before then are offered in *Load Config*
+with a *Send to the platform* button.
+
 ### Management commands
 
 ```bash

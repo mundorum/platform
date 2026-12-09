@@ -3,7 +3,7 @@
 | Path | What |
 |---|---|
 | `app/` | **git submodule**: the LLM Agents app (FastAPI + Vue page), an independent project that also deploys alone as a HuggingFace Space. Read `app/CLAUDE.md` before changing it. |
-| `server/agents_app/` | Django app (label `agents`) mounted at `/agents/`: passes requests to the agents container. |
+| `server/agents_app/` | Django app (label `agents`) mounted at `/agents/`: passes requests to the agents container (`views.py`), and stores the app's configurations (`models.py` `AgentConfig`, API in `configs.py` at `/agents/api/configs/`, tests in `test_configs.py`). |
 | `index.md` | Its page on the public docs site. |
 
 How it fits: `docs/architecture.md`, section *LLM Agents*.
@@ -22,6 +22,10 @@ Rules:
   (`PUBLIC_PATHS`, `API_PATHS`). A new API endpoint in the app is 404 here
   until it is added to `API_PATHS`; never make an endpoint that calls a model
   or returns data public.
+- **The configuration API is a contract with the app's page**
+  (`app/static/js/platformstore.js`, which documents it). Change both
+  together, and keep `PUT`'s revision check: without it a save from a stale
+  browser copy would overwrite someone's newer work silently.
 - The `agents` image builds from `app/` (its own `Dockerfile` and
   `.dockerignore`), the one exception to "every image builds from the
   repository root".

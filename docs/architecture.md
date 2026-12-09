@@ -67,7 +67,7 @@ tabs opened before the move keep working.
 
 One PostgreSQL database. Django prefixes every table with its app label, so
 subprojects never collide: `scenes_*`, `resources_*`, `folders_*`, `accounts_*`, `vp_*`,
-`llm_*`.
+`llm_*`, `agents_*`.
 
 ## Shared sign-in
 
@@ -117,6 +117,7 @@ browser ─▶ server /agents/<path> ──────────────�
               page, static/, platform, health:   public, no key
               environment, status, execute,      DRF token required, then
               execute/agent, extract:            Authorization: Bearer AGENTS_API_KEY
+browser ─▶ server /agents/api/configs/…          served here (database), not proxied
 ```
 
 - **Sign-in.** The container runs with `MUNDORUM_PLATFORM=1`, so its page
@@ -133,8 +134,18 @@ browser ─▶ server /agents/<path> ──────────────�
   the default build carries. External providers read the same
   `secrets/<provider>_api_key` files, through the app's own copy of the
   gateway (`agents/app/llm_gateway.py`): no usage log or per-user limit yet.
-- **Storage.** Configurations stay in each browser's local storage, as in the
-  standalone app; the platform's database holds nothing for it.
+- **Storage.** *Save Config* and *Load Config* use the platform database:
+  `agents/server/agents_app/configs.py` serves `/agents/api/configs/` (model
+  `AgentConfig`, table `agents_agentconfig`: the app's configuration document
+  as jsonb, plus owner, `is_public` and a `revision`). Sharing follows noid's
+  scenes: private until the owner shares it; only the owner, or a manager for
+  a shared one, may save, delete or share it; everyone else saves a copy of
+  their own (a new version linked to it). A save names the revision it was
+  based on; a stale one gets 409 and the page asks the user. The browser keeps
+  its local storage as a working copy and sends pending saves later, so the
+  app's own server stays stateless and unchanged on HuggingFace. The page
+  learns the API's path from the container's `GET /agents/platform`
+  (`configsApi`).
 - **Its own docs** are in the submodule (`agents/app/CLAUDE.md`,
   `agents/app/docs/`). Change the app there, push it to both its remotes, then
   commit the new submodule commit here.
